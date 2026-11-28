@@ -56,7 +56,6 @@ final class CategoryRequest extends FormRequest
                 : ['sometimes', 'required', 'string', 'max:255'],
             'slug' => ['sometimes', 'nullable', 'string', 'max:255'],
             'image_url' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'icon_url' => ['sometimes', 'nullable', 'string', 'max:255'],
             'sort_order' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'is_active' => ['sometimes', 'boolean'],
             'is_visible_in_menu' => ['sometimes', 'boolean'],

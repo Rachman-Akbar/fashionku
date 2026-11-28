@@ -32,7 +32,6 @@ final class CategoryModel extends Model
         'slug',
         'full_slug',
         'image_url',
-        'icon_url',
         'created_by',
         'updated_by',
     ];

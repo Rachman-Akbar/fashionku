@@ -19,8 +19,6 @@ final readonly class CategoryData
         private bool $hasSlug,
         private ?string $imageUrl,
         private bool $hasImageUrl,
-        private ?string $iconUrl,
-        private bool $hasIconUrl,
         private ?int $sortOrder,
         private bool $hasSortOrder,
         private ?bool $isActive,
@@ -40,8 +38,6 @@ final readonly class CategoryData
             hasSlug: array_key_exists('slug', $data),
             imageUrl: self::nullableString($data, 'image_url'),
             hasImageUrl: array_key_exists('image_url', $data),
-            iconUrl: self::nullableString($data, 'icon_url'),
-            hasIconUrl: array_key_exists('icon_url', $data),
             sortOrder: self::nullableInt($data, 'sort_order'),
             hasSortOrder: array_key_exists('sort_order', $data),
             isActive: self::nullableBool($data, 'is_active'),
@@ -72,7 +68,6 @@ final readonly class CategoryData
             'is_active' => $this->isActive ?? true,
             'is_visible_in_menu' => $this->isVisibleInMenu ?? true,
             'image_url' => $this->imageUrl,
-            'icon_url' => $this->iconUrl,
         ];
     }
 
@@ -95,10 +90,6 @@ final readonly class CategoryData
 
         if ($this->hasImageUrl) {
             $payload['image_url'] = $this->imageUrl;
-        }
-
-        if ($this->hasIconUrl) {
-            $payload['icon_url'] = $this->iconUrl;
         }
 
         if ($this->hasSortOrder) {

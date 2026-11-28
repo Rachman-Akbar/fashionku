@@ -51,7 +51,7 @@ function Level3CategoryCarousel({ categories }) {
         className="flex gap-4 overflow-x-auto hide-scrollbar pb-4 scroll-smooth"
       >
         {categories.map((child) => {
-          const image = resolveMediaUrl(child.image_url || child.icon_url || "");
+          const image = resolveMediaUrl(child.image_url || "");
           return (
           <Link
             key={child.id || child.slug}
@@ -176,7 +176,7 @@ export default function CategoryPage() {
   const categoryLevel = Number(category?.level || 1);
   // Kategori root menampilkan subkategori level 2 sebagai bubble bergambar.
   const categoryBubbles = categoryLevel === 1
-    ? childCategories.filter((item) => item.image_url || item.icon_url)
+    ? childCategories.filter((item) => item.image_url)
     : [];
   const levelThreeCards = categoryLevel === 2
     ? childCategories.filter((item) => Number(item.level || 3) === 3)
@@ -221,9 +221,9 @@ export default function CategoryPage() {
       <section className="bg-[#10B981] text-white py-10">
         <div className="max-w-[1200px] mx-auto px-6">
           <div className="mb-8 flex items-center gap-4">
-            {category?.image_url || category?.icon_url ? (
+            {category?.image_url ? (
               <img
-                src={resolveMediaUrl(category.image_url || category.icon_url || "")}
+                src={resolveMediaUrl(category.image_url || "")}
                 alt={categoryName}
                 className="h-16 w-16 shrink-0 rounded-xl bg-white/20 object-cover ring-2 ring-white/40 sm:h-20 sm:w-20"
                 loading="lazy"
@@ -251,7 +251,7 @@ export default function CategoryPage() {
                   >
                     <div className="w-20 h-20 bg-white rounded-xl flex items-center justify-center shadow-sm overflow-hidden border-2 border-transparent hover:border-[#76ff64] transition-all">
                       <img
-                        src={resolveMediaUrl(bubble.image_url || bubble.icon_url || "")}
+                        src={resolveMediaUrl(bubble.image_url || "")}
                         alt={bubble.name}
                         className="w-full h-full object-cover"
                         loading="lazy"

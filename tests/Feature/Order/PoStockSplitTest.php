@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Order;
 
 use App\Domains\Catalog\Product\Application\UseCases\Product\CreateProductUseCase;
+use App\Domains\Catalog\Product\Application\UseCases\Product\UpdateProductUseCase;
 use App\Domains\Order\Cart\Infrastructure\Persistence\Models\CartModel;
 use App\Domains\Order\Ordering\Application\UseCases\CancelOrderUseCase;
 use App\Domains\Order\Ordering\Application\UseCases\CreateOrderUseCase;
@@ -19,8 +20,7 @@ use Tests\TestCase;
 /**
  * Stok-ledger modern: pesanan men-sewa stok (stock_reserved / stock_preorder)
  * saat checkout, dikomit saat order diproses (stock berkurang), dan dilepas
- * kembali saat order dibatalkan. po_stock adalah nilai legacy dan tidak lagi
- * dikurangi oleh alur pesanan (preorder kini otomatis tanpa kuota).
+ * kembali saat order dibatalkan. Kapasitas preorder dibatasi per varian.
  */
 class PoStockSplitTest extends TestCase
 {
@@ -28,6 +28,7 @@ class PoStockSplitTest extends TestCase
     use RefreshDatabase;
 
     private int $variantId;
+    private int $productId;
 
     protected function setUp(): void
     {
@@ -45,6 +46,7 @@ class PoStockSplitTest extends TestCase
 
         $variantId = (int) $product->variants()[0]->id();
         $this->variantId = $variantId;
+        $this->productId = (int) $product->id();
 
         $this->app->make(StockMovementService::class)->adjust([
             'variant_id' => $variantId,
@@ -167,8 +169,7 @@ class PoStockSplitTest extends TestCase
             'notes' => 'Stok dikosongkan untuk tes preorder otomatis',
         ]);
 
-        // Set kapasitas preorder agar preorder otomatis dapat diproses (G-10).
-        DB::table('product_variants')->where('id', $this->variantId)->update(['stock_preorder' => 20]);
+        DB::table('product_variants')->where('id', $this->variantId)->update(['preorder_limit' => 20]);
 
         $buyerId = $this->buyerWithCartItem(5, 5);
         $orderId = $this->placeOrder($buyerId, 5, 'normal');
@@ -176,7 +177,7 @@ class PoStockSplitTest extends TestCase
         $row = $this->variantRow();
         $this->assertSame(0, (int) $row->stock);
         $this->assertSame(0, (int) $row->stock_reserved);
-        $this->assertSame(25, (int) $row->stock_preorder); // 20 awal + 5 reservasi
+        $this->assertSame(5, (int) $row->stock_preorder);
         $this->assertSame(30, (int) $row->po_stock);
 
         $orderType = DB::table('orders')->where('id', $orderId)->first();
@@ -220,18 +221,61 @@ class PoStockSplitTest extends TestCase
             'notes' => 'Stok dikosongkan untuk tes pembatalan preorder',
         ]);
 
-        // Set kapasitas preorder agar preorder otomatis dapat diproses (G-10).
-        DB::table('product_variants')->where('id', $this->variantId)->update(['stock_preorder' => 20]);
+        DB::table('product_variants')->where('id', $this->variantId)->update(['preorder_limit' => 20]);
 
         $buyerId = $this->buyerWithCartItem(5, 8);
         $orderId = $this->placeOrder($buyerId, 5, 'normal');
-        $this->assertSame(25, (int) $this->variantRow()->stock_preorder); // 20 awal + 5 reservasi
+        $this->assertSame(5, (int) $this->variantRow()->stock_preorder);
 
         $this->cancel($orderId);
 
         $row = $this->variantRow();
-        $this->assertSame(20, (int) $row->stock_preorder); // dikembalikan ke awal setelah pembatalan
+        $this->assertSame(0, (int) $row->stock_preorder);
         $this->assertSame(0, (int) $row->stock);
+    }
+
+    public function test_preorder_limit_applies_to_active_reservations_across_orders(): void
+    {
+        $this->app->make(StockMovementService::class)->adjust([
+            'variant_id' => $this->variantId,
+            'quantity_delta' => -20,
+            'movement_type' => 'adjustment',
+            'notes' => 'Stok dikosongkan untuk tes batas preorder',
+        ]);
+        DB::table('product_variants')->where('id', $this->variantId)->update(['preorder_limit' => 5]);
+
+        $firstBuyerId = $this->buyerWithCartItem(3, 10);
+        $this->placeOrder($firstBuyerId, 3, 'normal');
+        $this->assertSame(3, (int) $this->variantRow()->stock_preorder);
+
+        $secondBuyerId = $this->buyerWithCartItem(3, 11);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Kapasitas preorder Produk Stok PO tersisa 2 unit.');
+        $this->placeOrder($secondBuyerId, 3, 'normal');
+    }
+
+    public function test_editing_product_stock_settings_preserves_existing_reservations(): void
+    {
+        $buyerId = $this->buyerWithCartItem(5, 12);
+        $this->placeOrder($buyerId, 5, 'normal');
+
+        $this->app->make(UpdateProductUseCase::class)->execute($this->productId, [
+            'name' => 'Produk Stok PO',
+            'variants' => [[
+                'id' => $this->variantId,
+                'sku' => (string) $this->variantRow()->sku,
+                'name' => 'Standar',
+                'price' => 100000,
+                'preorder_limit' => 10,
+                'max_order_qty' => 999999,
+                'min_stock' => 0,
+            ]],
+        ]);
+
+        $row = $this->variantRow();
+        $this->assertSame(5, (int) $row->stock_reserved);
+        $this->assertSame(10, (int) $row->preorder_limit);
     }
 
     public function test_legacy_cancel_order_use_case_is_consistent(): void

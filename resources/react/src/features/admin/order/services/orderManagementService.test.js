@@ -60,4 +60,11 @@ describe("normalizeOrder", () => {
   it("defaults items to an empty array when missing", () => {
     expect(normalizeOrder({ id: 1 }).items).toEqual([]);
   });
+
+  it("preserves preorder classification when stored as a regular order type", () => {
+    const order = normalizeOrder({ order_type: "reguler", is_preorder: true });
+
+    expect(order.orderType).toBe("reguler");
+    expect(order.isPreorder).toBe(true);
+  });
 });

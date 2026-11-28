@@ -224,7 +224,6 @@ final class FashionCatalogSeeder extends Seeder
             'slug' => $slug,
             'full_slug' => $fullSlug,
             'image_url' => $level === 3 ? $imageUrl : null,
-            'icon_url' => null,
             'created_by' => $actorId,
             'updated_by' => $actorId,
             'created_at' => $now,

@@ -114,6 +114,12 @@ final class UpdateProductUseCase
                         poStock: array_key_exists('po_stock', $variantData)
                             ? max(0, (int) $variantData['po_stock'])
                             : ($oldVariant?->poStock() ?? 0),
+                        stockReserved: $oldVariant?->stockReserved() ?? 0,
+                        stockBooked: $oldVariant?->stockBooked() ?? 0,
+                        stockPreorder: $oldVariant?->stockPreorder() ?? 0,
+                        preorderLimit: array_key_exists('preorder_limit', $variantData)
+                            ? max(0, (int) $variantData['preorder_limit'])
+                            : ($oldVariant?->preorderLimit() ?? 0),
                         maxOrderQty: array_key_exists('max_order_qty', $variantData)
                             ? max(1, (int) $variantData['max_order_qty'])
                             : ($oldVariant?->maxOrderQty() ?? 999999),

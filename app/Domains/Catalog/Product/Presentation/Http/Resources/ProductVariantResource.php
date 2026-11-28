@@ -39,6 +39,7 @@ final class ProductVariantResource extends JsonResource
             'stock_reserved' => $internal ? $variant->stockReserved() : null,
             'stock_booked' => $internal ? $variant->stockBooked() : null,
             'stock_preorder' => $internal ? $variant->stockPreorder() : null,
+            'preorder_limit' => $internal ? $variant->preorderLimit() : null,
             'total_stock' => $internal ? $variant->totalStock() : $available,
             'is_default' => $variant->isDefault(),
             'values' => ProductVariantValueResource::collection($variant->values()),

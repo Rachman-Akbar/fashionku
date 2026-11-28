@@ -47,7 +47,6 @@ export function ImportProgressHost() {
             module={payload.module}
             label={payload.label}
             onStart={start}
-            onClose={close}
           />
         )}
       </div>

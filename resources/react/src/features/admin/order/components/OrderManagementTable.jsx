@@ -36,7 +36,7 @@ export const ORDER_TABLE_COLUMNS = [
   { key: "total", label: "Total" },
   { key: "payment", label: "Pembayaran" },
   { key: "tracking", label: "Resi", defaultVisible: false },
-  { key: "orderType", label: "Tipe", defaultVisible: false },
+  { key: "orderType", label: "Tipe", defaultVisible: true },
   { key: "release", label: "Rilis Preorder", defaultVisible: false },
   { key: "schedule", label: "Jadwal", defaultVisible: false },
   { key: "status", label: "Status" },
@@ -82,6 +82,7 @@ function rowOrigin(row) {
 const ORDER_TYPE_OPTIONS = [
   { value: "reguler", label: "Reguler" },
   { value: "terjadwal", label: "Pesanan Terjadwal" },
+  { value: "preorder", label: "Preorder" },
   { value: "manual", label: "Manual" },
 ];
 
@@ -110,7 +111,7 @@ function columnValue(column, row) {
   if (column.key === "total") return row.total;
   if (column.key === "payment") return row.paymentStatus;
   if (column.key === "tracking") return pickupAtOf(row) ? `Ambil di Toko ${pickupAtOf(row)}` : row.trackingNumber;
-  if (column.key === "orderType") return row.orderType;
+  if (column.key === "orderType") return isPreorderRow(row) ? "preorder" : row.orderType;
   if (column.key === "release") return row.preorderReleaseAt || row.preorder_release_at;
   if (column.key === "schedule") return row.scheduledAt;
   if (column.key === "status") return row.status;
@@ -211,7 +212,7 @@ export const OrderManagementTable = memo(function OrderManagementTable({ rows, p
       if (pickupAt) return <td key={column.key} className="truncate px-4 py-3 text-xs font-bold text-emerald-700">Ambil di Toko · {new Date(pickupAt).toLocaleString("id-ID")}</td>;
       return <td key={column.key} className="truncate px-4 py-3 text-slate-600">{row.trackingNumber || "-"}</td>;
     }
-    if (column.key === "orderType") return <td key={column.key} className="px-4 py-3"><div className="flex flex-wrap items-center gap-[5px]"><span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-extrabold uppercase text-slate-700">{orderTypeLabel(row.orderType || row.order_type)}</span>{isPreorderRow(row) ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-700">Menunggu Produk</span> : null}</div></td>;
+    if (column.key === "orderType") return <td key={column.key} className="px-4 py-3"><div className="flex flex-wrap items-center gap-[5px]"><span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-extrabold uppercase text-slate-700">{isPreorderRow(row) ? "Preorder" : orderTypeLabel(row.orderType || row.order_type)}</span>{isPreorderRow(row) ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-700">Menunggu Produk</span> : null}</div></td>;
     if (column.key === "release") return <td key={column.key} className="truncate px-4 py-3 text-slate-600">{row.preorderReleaseAt || row.preorder_release_at ? new Date(row.preorderReleaseAt || row.preorder_release_at).toLocaleString("id-ID") : "-"}</td>;
     if (column.key === "schedule") return <td key={column.key} className="truncate px-4 py-3 text-slate-600">{row.scheduledAt ? new Date(row.scheduledAt).toLocaleString("id-ID") : "-"}</td>;
     if (column.key === "status") return <td key={column.key} className="px-4 py-3"><div className="flex w-full items-center gap-[5px]" onClick={(event) => event.stopPropagation()}>{onPrint ? <button type="button" onClick={() => onPrint(row)} title="Lihat / cetak nota pesanan" className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 text-xs font-extrabold text-slate-700 transition hover:bg-teal-50 hover:text-teal-700"><span className="material-symbols-outlined text-[16px]">receipt_long</span>Nota</button> : null}<div className="w-full"><SearchableSelect value={row.status} disabled={pendingId === row.id} onChange={(nextValue) => onStatusChange(row, nextValue)} options={STATUS_OPTIONS} clearable={false} buttonClassName={`h-9 border text-xs ${STATUS_BUTTON_STYLES[row.status] || "border-slate-200 bg-white"}`} indicatorClassName={STATUS_DOT_STYLES[row.status]} /></div></div></td>;

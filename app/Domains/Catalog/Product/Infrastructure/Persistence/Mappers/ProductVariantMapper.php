@@ -26,6 +26,7 @@ final class ProductVariantMapper
             stockReserved: (int) $model->stock_reserved,
             stockBooked: (int) $model->stock_booked,
             stockPreorder: (int) $model->stock_preorder,
+            preorderLimit: (int) $model->preorder_limit,
             maxOrderQty: (int) $model->max_order_qty,
             minStock: (int) $model->min_stock,
             allowsPreorder: $model->product ? (bool) $model->product->allows_preorder : null,

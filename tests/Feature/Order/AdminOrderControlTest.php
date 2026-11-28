@@ -94,4 +94,33 @@ class AdminOrderControlTest extends TestCase
 
         $this->assertTrue($chat, 'Buyer harus menerima pesan chat bahwa pesanan ditolak oleh admin.');
     }
+
+    public function test_admin_order_type_filter_separates_regular_scheduled_and_preorder_orders(): void
+    {
+        $this->actingAsRole('admin');
+        $buyer = $this->makeUser([], ['buyer']);
+
+        [$regular] = $this->marketplaceOrder((string) $buyer->id);
+        [$scheduled] = $this->marketplaceOrder((string) $buyer->id);
+        $scheduled->update([
+            'order_type' => 'terjadwal',
+            'scheduled_at' => now()->addDay(),
+        ]);
+        [$preorder] = $this->marketplaceOrder((string) $buyer->id);
+        $preorder->update(['is_preorder' => true]);
+
+        $this->getJson('/api/v1/order/orderings?order_type=reguler')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $regular->id);
+        $this->getJson('/api/v1/order/orderings?order_type=terjadwal')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $scheduled->id);
+        $this->getJson('/api/v1/order/orderings?order_type=preorder')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $preorder->id)
+            ->assertJsonPath('data.0.is_preorder', true);
+    }
 }

@@ -51,7 +51,6 @@ DB
         `slug` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
         `full_slug` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
         `image_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-        `icon_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
         `created_at` timestamp NULL DEFAULT NULL,
         `updated_at` timestamp NULL DEFAULT NULL,
         PRIMARY KEY (`id`),

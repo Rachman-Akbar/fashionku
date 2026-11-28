@@ -65,6 +65,10 @@ function getTabForModule(module) {
   return MARKETPLACE_MODULES.includes(module) ? "marketplace" : "antrean";
 }
 
+function getTabForItem(item) {
+  return item?.tab || getTabForModule(item?.module);
+}
+
 export function AdminNotificationPanel({
   items = [],
   loading = false,
@@ -93,33 +97,32 @@ export function AdminNotificationPanel({
     if (!hasNew) return;
     const first = items.find((item) => processingIds.has(String(item.id)));
     if (!first) return;
-    const tab = getTabForModule(first.module);
+    const tab = getTabForItem(first);
     setActiveTab((current) => (current === tab ? current : tab));
   }, [items]);
 
   const filteredItems = useMemo(
-    () => items.filter((item) => getTabForModule(item.module) === activeTab),
+    () => items.filter((item) => getTabForItem(item) === activeTab),
     [items, activeTab],
   );
 
-  const clearableItems = useMemo(
-    () => filteredItems.filter((item) => isSuccessNotification(item) || item.alert),
+  const successItems = useMemo(
+    () => filteredItems.filter((item) => isSuccessNotification(item)),
     [filteredItems],
   );
 
-  const hasProcessing = useMemo(
-    () => filteredItems.some((item) => isProcessingNotification(item)),
+  const alertItems = useMemo(
+    () => filteredItems.filter((item) => item.alert),
     [filteredItems],
   );
 
   const tabCounts = useMemo(() => ({
-    antrean: items.filter((item) => getTabForModule(item.module) === "antrean").length,
-    marketplace: items.filter((item) => getTabForModule(item.module) === "marketplace").length,
+    antrean: items.filter((item) => getTabForItem(item) === "antrean").length,
+    marketplace: items.filter((item) => getTabForItem(item) === "marketplace").length,
   }), [items]);
 
   const handleOpen = useCallback((item) => {
-    if (isProcessingNotification(item)) return;
-    if (!item.read_at) onMarkRead?.(item.id);
+    if (!item.read_at && !isProcessingNotification(item)) onMarkRead?.(item.id);
 
     if (isSuccessNotification(item)) showSuccess("Sukses", item.title);
     if (item.url) {
@@ -133,11 +136,18 @@ export function AdminNotificationPanel({
     onDelete?.(id);
   }, [onDelete]);
 
-const handleClear = useCallback(() => {
-    if (!clearableItems.length) return;
-    clearableItems.forEach((item) => onDelete?.(item.id));
+  // Tandai dibaca: hapus hanya notifikasi yang berhasil (selesai).
+  const handleMarkRead = useCallback(() => {
+    if (!successItems.length) return;
+    successItems.forEach((item) => onDelete?.(item.id));
+  }, [successItems, onDelete]);
+
+  // Kosongkan: hapus item peringatan (badge) yang sudah diwakilkan.
+  const handleClear = useCallback(() => {
+    if (!alertItems.length) return;
+    alertItems.forEach((item) => onDelete?.(item.id));
     markHppSeen();
-  }, [clearableItems, onDelete]);
+  }, [alertItems, onDelete]);
 
   const renderActions = (item) => {
     if (isProcessingNotification(item)) return null;
@@ -204,12 +214,6 @@ const handleClear = useCallback(() => {
               className={cn("inline-block h-2 w-2 rounded-full", connected ? "bg-emerald-500" : "bg-amber-500")}
               title={connected ? "Realtime tersambung" : "Realtime terputus"}
             />
-            {hasProcessing ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
-                <span className="material-symbols-outlined text-[12px] animate-spin">sync</span>
-                Memproses
-              </span>
-            ) : null}
           </h2>
         </div>
         <button
@@ -224,7 +228,7 @@ const handleClear = useCallback(() => {
         </button>
       </header>
 
-      <div className="grid grid-cols-2 gap-1 border-b border-slate-200 bg-white p-1.5">
+      <div className="grid grid-cols-2 border-b border-slate-200 bg-white">
         {tabs.map((tab) => {
           const active = activeTab === tab.key;
           return (
@@ -233,28 +237,40 @@ const handleClear = useCallback(() => {
               type="button"
               onClick={() => setActiveTab(tab.key)}
               className={cn(
-                "flex h-9 items-center justify-center gap-1.5 rounded-lg text-[11px] font-extrabold transition-colors",
-                active ? "bg-emerald-600 text-white shadow-sm" : "bg-slate-100 text-slate-600 hover:bg-slate-200",
+                "flex h-10 items-center justify-center gap-1.5 border-b-2 text-[11px] font-extrabold transition-colors",
+                active
+                  ? "border-emerald-600 text-emerald-700"
+                  : "border-transparent text-slate-500 hover:text-slate-800",
               )}
             >
               <span className="material-symbols-outlined text-[15px]">{tab.icon}</span>
               {tab.label}
-              <span className={cn("rounded-full px-1.5 text-[10px] font-black", active ? "bg-white/20 text-white" : "bg-slate-200 text-slate-600")}>{tabCounts[tab.key]}</span>
+              <span className={cn("rounded-full px-1.5 text-[10px] font-black", active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600")}>{tabCounts[tab.key]}</span>
             </button>
           );
         })}
       </div>
 
-      <div className="flex items-center justify-end border-b border-slate-200 bg-white px-2 py-1.5">
+      <div className="flex items-center justify-between gap-1 border-b border-slate-200 bg-white px-2 py-1.5">
         <button
           type="button"
           onClick={handleClear}
-          disabled={clearableItems.length === 0}
-          title={activeTab === "antrean" ? "Kosongkan antrean yang sudah selesai" : "Kosongkan notifikasi marketplace yang sudah selesai"}
+          disabled={alertItems.length === 0}
+          title="Kosongkan peringatan (badge) yang sudah diwakilkan"
           className="flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-extrabold text-slate-500 transition-colors hover:bg-slate-100 hover:text-rose-600 disabled:pointer-events-none disabled:opacity-40"
         >
           <span className="material-symbols-outlined text-[15px]">delete_sweep</span>
-          Kosongkan{clearableItems.length ? ` (${clearableItems.length})` : ""}
+          Kosongkan{alertItems.length ? ` (${alertItems.length})` : ""}
+        </button>
+        <button
+          type="button"
+          onClick={handleMarkRead}
+          disabled={successItems.length === 0}
+          title="Tandai dibaca: hapus notifikasi yang berhasil"
+          className="flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-extrabold text-slate-500 transition-colors hover:bg-slate-100 hover:text-emerald-700 disabled:pointer-events-none disabled:opacity-40"
+        >
+          <span className="material-symbols-outlined text-[15px]">done_all</span>
+          Tandai dibaca{successItems.length ? ` (${successItems.length})` : ""}
         </button>
       </div>
 
@@ -291,7 +307,6 @@ const handleClear = useCallback(() => {
               type="button"
               onClick={() => handleOpen(item)}
               className={itemClassName}
-              disabled={processing}
             >
               <span
                 className={cn(

@@ -179,8 +179,9 @@ export function DataGrid({ columns, rows, emptyText = "Data belum tersedia.", on
           <tbody className="divide-y divide-slate-100">
             {sortedRows.map((row) => {
               const inactive = isInactiveRow(row);
+              const selected = selectionEnabled && (selectedIds.has(String(row.id)) || selectedIds.has(Number(row.id)));
               return (
-                <tr key={row.id} onClick={() => onRowClick?.(row)} className={cn("relative", inactive && "bg-slate-50", onRowClick ? "cursor-pointer hover:bg-emerald-50/40" : "hover:bg-slate-50")}>
+                <tr key={row.id} onClick={() => onRowClick?.(row)} className={cn("relative", inactive && "bg-slate-50", selected && "bg-emerald-50 hover:bg-emerald-50", !selected && (onRowClick ? "cursor-pointer hover:bg-emerald-50/40" : "hover:bg-slate-50"))}>
                   {selectionEnabled ? (
                     <td className={cn("px-4 py-2.5 text-center align-middle", inactive && "opacity-50 saturate-50")} onClick={(event) => event.stopPropagation()}>
                       {!isRowSelectable || isRowSelectable(row) ? (

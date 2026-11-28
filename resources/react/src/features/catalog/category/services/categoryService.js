@@ -116,7 +116,6 @@ export function normalizeCategory(category = {}, fallback = {}) {
     slug,
     full_slug: fullSlug,
     image_url: resolveMediaUrl(category.image_url ?? category.imageUrl ?? "") || null,
-    icon_url: resolveMediaUrl(category.icon_url ?? category.iconUrl ?? "") || null,
     children: [],
     raw: category,
   };

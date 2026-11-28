@@ -3,7 +3,10 @@ import { useCallback, useState } from "react";
 export const VIEW_MODE_LIST = "list";
 export const VIEW_MODE_GRID = "grid";
 export const VIEW_MODE_CHART = "chart";
-export const VIEW_MODE_VALUES = [VIEW_MODE_LIST, VIEW_MODE_GRID, VIEW_MODE_CHART];
+// Mode "plotting" dipakai halaman yang butuh penyusunan hierarki (mis. kategori)
+// lewat drag & drop, bukan sekadar daftar atau kartu.
+export const VIEW_MODE_PLOT = "plotting";
+export const VIEW_MODE_VALUES = [VIEW_MODE_LIST, VIEW_MODE_GRID, VIEW_MODE_CHART, VIEW_MODE_PLOT];
 
 function storageKeyFor(key) {
   return `panel.viewMode.${key}`;

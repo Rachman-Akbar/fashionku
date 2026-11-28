@@ -241,6 +241,29 @@ export function OrdersChartPanel({ data, isLoading }) {
 }
 
 export function StockChartPanel({ data, isLoading }) {
+  // useMemo harus dipanggil sebelum early return, kalau tidak urutan hook
+  // berubah saat isLoading berganti dan React melempar "Rendered more hooks".
+  const chartData = useMemo(() => {
+    const products = data?.products || [];
+    const materials = data?.materials || [];
+    // Produk memakai `min_stock` (varian), bahan baku memakai `minimum_stock`.
+    const minimumOf = (row) => Number(row.minimum_stock ?? row.min_stock ?? 0);
+
+    const lowStockProducts = products.filter((p) => Number(p.stock || 0) <= minimumOf(p)).length;
+    const outOfStockProducts = products.filter((p) => Number(p.stock || 0) <= 0).length;
+    const lowStockMaterials = materials.filter((m) => Number(m.stock || 0) <= minimumOf(m)).length;
+    const outOfStockMaterials = materials.filter((m) => Number(m.stock || 0) <= 0).length;
+
+    const topProducts = [...products].sort((a, b) => Number(b.stock || 0) - Number(a.stock || 0)).slice(0, 10);
+    const topMaterials = [...materials].sort((a, b) => Number(b.stock || 0) - Number(a.stock || 0)).slice(0, 10);
+
+    return {
+      summary: { lowStockProducts, outOfStockProducts, lowStockMaterials, outOfStockMaterials },
+      topProducts: { labels: topProducts.map((p) => p.label || p.name || p.sku || "Produk"), data: topProducts.map((p) => Number(p.stock || 0)) },
+      topMaterials: { labels: topMaterials.map((m) => m.name || m.code || "Bahan"), data: topMaterials.map((m) => Number(m.stock || 0)) },
+    };
+  }, [data]);
+
   if (isLoading) {
     return (
       <section className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -254,24 +277,6 @@ export function StockChartPanel({ data, isLoading }) {
       </section>
     );
   }
-  const chartData = useMemo(() => {
-    const products = data?.products || [];
-    const materials = data?.materials || [];
-    
-    const lowStockProducts = products.filter((p) => Number(p.stock || 0) <= Number(p.minimum_stock || 0)).length;
-    const outOfStockProducts = products.filter((p) => Number(p.stock || 0) <= 0).length;
-    const lowStockMaterials = materials.filter((m) => Number(m.stock || 0) <= Number(m.minimum_stock || 0)).length;
-    const outOfStockMaterials = materials.filter((m) => Number(m.stock || 0) <= 0).length;
-    
-    const topProducts = [...products].sort((a, b) => Number(b.stock || 0) - Number(a.stock || 0)).slice(0, 10);
-    const topMaterials = [...materials].sort((a, b) => Number(b.stock || 0) - Number(a.stock || 0)).slice(0, 10);
-
-    return {
-      summary: { lowStockProducts, outOfStockProducts, lowStockMaterials, outOfStockMaterials },
-      topProducts: { labels: topProducts.map((p) => p.name || p.sku || "Produk"), data: topProducts.map((p) => Number(p.stock || 0)) },
-      topMaterials: { labels: topMaterials.map((m) => m.name || m.code || "Bahan"), data: topMaterials.map((m) => Number(m.stock || 0)) },
-    };
-  }, [data]);
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5">

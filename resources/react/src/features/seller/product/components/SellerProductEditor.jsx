@@ -46,11 +46,12 @@ function createInitialValues(product) {
       price: "",
       stock: 0,
       poStock: 0,
+      preorderLimit: 0,
       maxOrderQty: 999999,
       minStock: 0,
       thumbnail: "",
       images: [],
-      variants: [{ clientId: createClientId("variant"), id: null, name: "", sku: "", price: "", stock: 0, poStock: 0, maxOrderQty: 999999, minStock: 0, values: [] }],
+      variants: [{ clientId: createClientId("variant"), id: null, name: "", sku: "", price: "", stock: 0, poStock: 0, preorderLimit: 0, maxOrderQty: 999999, minStock: 0, values: [] }],
       costing: { materials: [], labor_cost: 0, overhead_cost: 0, other_cost: 0, margin_percent: 30, apply_to_variants: false },
     };
   }
@@ -67,6 +68,7 @@ function createInitialValues(product) {
     price: product.price,
     stock: product.stock,
     poStock: product.poStock ?? 0,
+    preorderLimit: product.preorderLimit ?? 0,
     maxOrderQty: product.maxOrderQty ?? 999999,
     minStock: product.minStock ?? 0,
     thumbnail: product.thumbnail,
@@ -82,7 +84,7 @@ function createInitialValues(product) {
             clientId: value.clientId || createClientId("attribute-value"),
           })),
         }))
-      : [{ clientId: createClientId("variant"), id: null, name: product.name, sku: product.sku, price: product.price, stock: product.stock, poStock: product.poStock ?? 0, maxOrderQty: product.maxOrderQty ?? 999999, minStock: product.minStock ?? 0, values: [] }],
+      : [{ clientId: createClientId("variant"), id: null, name: product.name, sku: product.sku, price: product.price, stock: product.stock, poStock: product.poStock ?? 0, preorderLimit: product.preorderLimit ?? 0, maxOrderQty: product.maxOrderQty ?? 999999, minStock: product.minStock ?? 0, values: [] }],
   };
 }
 
@@ -90,7 +92,7 @@ function createInitialValues(product) {
 // itu ikut tersimpan sebagai saran untuk produk berikutnya.
 const DEFAULT_PRODUCT_UNITS = ["pcs", "unit", "buah", "set", "lusin", "pack", "box", "dus", "kg", "gram", "liter", "ml", "meter", "cm"];
 
-const NUMERIC_FIELD_KEYS = ["price", "stock", "poStock", "maxOrderQty", "minStock", "quantity", "labor_cost", "overhead_cost", "other_cost", "margin_percent"];
+const NUMERIC_FIELD_KEYS = ["price", "stock", "poStock", "preorderLimit", "maxOrderQty", "minStock", "quantity", "labor_cost", "overhead_cost", "other_cost", "margin_percent"];
 
 function getCategoryDepth(category) {
   if (Number.isFinite(Number(category?.depth))) return Number(category.depth);
@@ -125,7 +127,7 @@ function getErrorTabs(errors) {
   if (errors.name || errors.categoryId || errors.price) tabs.push("general");
   if (errors.variants) tabs.push("variant");
   if (errors.images || errors.thumbnail) tabs.push("images");
-  if (errors.stock || errors.poStock || errors.maxOrderQty || errors.minStock || errors.variantStock) tabs.push("stock");
+  if (errors.stock || errors.poStock || errors.preorderLimit || errors.maxOrderQty || errors.minStock || errors.variantStock) tabs.push("stock");
   return tabs;
 }
 
@@ -332,6 +334,7 @@ export function SellerProductEditor({
     price: values.mode === "simple" ? [required("Harga"), minimumNumber("Harga", 1)] : () => "",
     stock: values.mode === "simple" ? [required("Stok"), minimumNumber("Stok", 0)] : () => "",
     poStock: values.mode === "simple" ? minimumNumber("Stok PO", 0) : () => "",
+    preorderLimit: values.mode === "simple" ? minimumNumber("Batas preorder", 0) : () => "",
     maxOrderQty: values.mode === "simple" ? minimumNumber("Batas item per pesanan", 1) : () => "",
     minStock: values.mode === "simple" ? minimumNumber("Minimal stok", 0) : () => "",
   }), [isAdmin, values.mode]);
@@ -353,6 +356,7 @@ export function SellerProductEditor({
           price: firstVariant.price ?? current.price,
           stock: firstVariant.stock ?? current.stock,
           poStock: firstVariant.poStock ?? current.poStock,
+          preorderLimit: firstVariant.preorderLimit ?? current.preorderLimit ?? 0,
           maxOrderQty: firstVariant.maxOrderQty ?? current.maxOrderQty ?? 999999,
           minStock: firstVariant.minStock ?? current.minStock ?? 0,
         };
@@ -368,6 +372,7 @@ export function SellerProductEditor({
                 price: variant.price || current.price,
                 stock: variant.stock || current.stock,
                 poStock: variant.poStock ?? current.poStock,
+                preorderLimit: variant.preorderLimit ?? current.preorderLimit ?? 0,
                 maxOrderQty: variant.maxOrderQty ?? current.maxOrderQty ?? 999999,
                 minStock: variant.minStock ?? current.minStock ?? 0,
               }
@@ -380,6 +385,7 @@ export function SellerProductEditor({
               price: current.price,
               stock: current.stock,
               poStock: current.poStock,
+              preorderLimit: current.preorderLimit ?? 0,
               maxOrderQty: current.maxOrderQty ?? 999999,
               minStock: current.minStock ?? 0,
               values: [],
@@ -428,8 +434,8 @@ export function SellerProductEditor({
 
       if (values.variants.some((variant) => String(variant.stock ?? "").trim() === "")) {
         nextErrors.variantStock = "Stok awal setiap variant wajib diisi.";
-      } else if (values.variants.some((variant) => Number(variant.stock) < 0 || Number(variant.poStock) < 0 || Number(variant.maxOrderQty ? variant.maxOrderQty : 999999) < 1 || Number(variant.minStock || 0) < 0)) {
-        nextErrors.variantStock = "Stok tidak boleh negatif dan batas item per pesanan minimal 1.";
+      } else if (values.variants.some((variant) => Number(variant.stock) < 0 || Number(variant.poStock) < 0 || Number(variant.preorderLimit || 0) < 0 || Number(variant.maxOrderQty ? variant.maxOrderQty : 999999) < 1 || Number(variant.minStock || 0) < 0)) {
+        nextErrors.variantStock = "Stok dan batas preorder tidak boleh negatif; batas item per pesanan minimal 1.";
       }
     }
 
@@ -680,6 +686,7 @@ export function SellerProductEditor({
               mode={values.mode}
               stock={values.stock}
               minStock={values.minStock}
+              preorderLimit={values.preorderLimit}
               maxOrderQty={values.maxOrderQty}
               variants={values.variants}
               errors={errors}

@@ -3,7 +3,7 @@ import { EntityToolbar } from "@/shared/components/crud/EntityToolbar";
 import { ListPageFrame } from "@/shared/components/crud/ListPageFrame";
 import { FormActionDock, FormEditorLayout } from "@/shared/components/crud";
 import { AsyncState } from "@/shared/components/feedback/AsyncState";
-import { useDatabaseTableColumns, useTableSelection, useViewMode } from "@/shared/hooks";
+import { useDatabaseTableColumns, useTableSelection, useViewMode, VIEW_MODE_GRID, VIEW_MODE_LIST, VIEW_MODE_PLOT } from "@/shared/hooks";
 import { useColumnFilterState } from "@/shared/hooks";
 import { buildColumnFilterConfig } from "@/shared/utils/columnFilters";
 import { ColumnFilterHeader } from "@/shared/components/crud/ColumnFilterHeader";
@@ -23,7 +23,8 @@ import { useHorizontalScroll } from "@/shared/hooks/useHorizontalScroll";
 import { TopScrollbar } from "@/shared/components/table/TopScrollbar";
 import { RecordCardGrid } from "@/shared/components/ui/RecordCardGrid";
 import { ImageFilePicker } from "@/shared/components/form/ImageFilePicker";
-import { useCategories, useCreateCategory, useUpdateCategory, useDeleteCategory } from "@/features/admin/category/services/categoryService";
+import { useCategories, useCreateCategory, useUpdateCategory, useDeleteCategory, updateCategory } from "@/features/admin/category/services/categoryService";
+import { CategoryPlottingBoard } from "@/features/admin/category/components/CategoryPlottingBoard";
 import { useListTotalCount } from "@/shared/hooks/useListTotalCount";
 import { toastError, toastSuccess } from "@/shared/utils/userFeedback";
 import { confirmDelete } from "@/shared/utils/sweetAlert";
@@ -38,7 +39,6 @@ function CategoryFormPage({ category, parents = [], levelOf, onSave, onDelete, s
     sort_order: category?.sortOrder ?? 0,
     is_active: category?.isActive !== false,
     image_url: category?.imageUrl || "",
-    icon_url: category?.iconUrl || "",
   }), [category]);
   const [form, setForm] = useState(initial);
   useEffect(() => { setForm(initial); }, [initial]);
@@ -48,7 +48,6 @@ function CategoryFormPage({ category, parents = [], levelOf, onSave, onDelete, s
 
   const setField = (field, value) => setForm((current) => ({ ...current, [field]: value }));
   const level = form.parent_id ? (levelOf(form.parent_id) || 1) + 1 : 1;
-  const isLeafLevel = level === 3;
 
   // Induk hanya boleh level 1 & 2 (agar hasilnya maksimal level 3) dan tidak
   // boleh dirinya sendiri / turunannya, supaya hierarki tidak membentuk siklus.
@@ -160,23 +159,12 @@ function CategoryFormPage({ category, parents = [], levelOf, onSave, onDelete, s
             <section className="rounded-[10px] bg-white p-5 ring-1 ring-slate-200">
               <div className="flex items-center gap-[5px]">
                 <span className="material-symbols-outlined text-slate-400">imagesmode</span>
-                <h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-500">Ikon & Gambar</h2>
+                <h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-500">Gambar Kategori</h2>
               </div>
-              <p className="mt-0.5 text-xs text-slate-500">Gambar kategori hanya muncul saat kategori ini berada di level 3.</p>
+              <p className="mt-0.5 text-xs text-slate-500">Satu gambar per kategori, tanpa ikon terpisah. Gambar hanya dipakai kategori level 3.</p>
 
               <div className="mt-3 grid gap-4 md:grid-cols-2">
-                <FormField label="Ikon kategori" hint="Dipakai pada menu/navigasi kecil. Boleh diisi semua level.">
-                  <ImageFilePicker
-                    value={form.icon_url}
-                    onChange={(url) => setField("icon_url", url)}
-                    scope="categories"
-                    label="Unggah ikon kategori"
-                    aspectClassName="aspect-square"
-                    disabled={saving}
-                  />
-                </FormField>
-
-                {isLeafLevel ? (
+                {level === 3 ? (
                   <FormField label="Gambar kategori" hint="Tampil sebagai ilustrasi kategori level 3 di katalog.">
                     <ImageFilePicker
                       value={form.image_url}
@@ -230,6 +218,16 @@ function CategoryFormPage({ category, parents = [], levelOf, onSave, onDelete, s
 
 export default function AdminCategoryPage() {
   const [viewMode, setViewMode] = useViewMode("admin-categories");
+  // Hanya tiga mode yang benar-benar didukung halaman kategori: daftar tabel,
+  // kartu, dan papan plotting (drag & drop hierarki).
+  const viewModeOptions = useMemo(
+    () => [
+      { key: VIEW_MODE_LIST, label: "Tampilan list", icon: "view_list" },
+      { key: VIEW_MODE_GRID, label: "Tampilan kartu", icon: "grid_view" },
+      { key: VIEW_MODE_PLOT, label: "Plotting kategori", icon: "account_tree" },
+    ],
+    [],
+  );
   const [query, setQuery] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
   // Setiap tambah data / detail membuka tab anak sendiri di samping tab
@@ -263,7 +261,6 @@ export default function AdminCategoryPage() {
       { key: "sortOrder", label: "Urutan" },
       { key: "isActive", label: "Aktif" },
       { key: "imageUrl", label: "Gambar" },
-      { key: "iconUrl", label: "Ikon" },
     ],
     [],
   );
@@ -282,7 +279,6 @@ export default function AdminCategoryPage() {
       is_active: "Aktif",
       sort_order: "Urutan",
       image_url: "Gambar",
-      icon_url: "Ikon",
     },
   });
 
@@ -296,7 +292,6 @@ export default function AdminCategoryPage() {
     if (columnKey === "parentId") return parentNameById.get(String(row.parentId)) || "";
     if (columnKey === "isActive") return Boolean(row.isActive);
     if (columnKey === "imageUrl") return row.imageUrl;
-    if (columnKey === "iconUrl") return row.iconUrl;
     if (columnKey === "sortOrder") return row.sortOrder;
     return resolveTableValue(row, columnKey);
   }, [parentNameById]);
@@ -311,7 +306,6 @@ export default function AdminCategoryPage() {
     sortOrder: "range",
     isActive: "select",
     imageUrl: "text",
-    iconUrl: "text",
   }), [filterConfig.types]);
   const filterOptions = useMemo(() => ({
     ...filterConfig.options,
@@ -448,8 +442,8 @@ export default function AdminCategoryPage() {
     const parentId = value === "" ? null : Number(value);
     const currentId = category.parentId === null || category.parentId === undefined || category.parentId === "" ? null : Number(category.parentId);
     if (currentId === parentId) return;
-    // Hanya kategori level 3 yang menyimpan gambar, jadi gambar lama ikut
-    // dibersihkan saat kategori dipindah ke level lain.
+    // Batasan database: media hanya boleh tersimpan pada level 3, jadi gambar
+    // lama ikut dibersihkan saat kategori dipindah ke level lain.
     const values = { parent_id: parentId };
     if ((parentId ? levelOf(parentId) + 1 : 1) !== 3) values.image_url = null;
     try {
@@ -460,61 +454,20 @@ export default function AdminCategoryPage() {
     }
   };
 
-  const rowActions = (category) => (
-    <div className="flex items-center gap-1" onClick={(event) => event.stopPropagation()}>
-      <button
-        type="button"
-        onClick={() => editor.edit(category)}
-        className="flex h-8 w-8 items-center justify-center rounded-[8px] text-slate-500 transition-colors hover:bg-emerald-50 hover:text-emerald-700"
-        aria-label="Edit kategori"
-        title="Edit"
-      >
-        <span className="material-symbols-outlined text-[16px]">edit</span>
-      </button>
-      <button
-        type="button"
-        onClick={() => setDeleteTarget(category)}
-        className="flex h-8 w-8 items-center justify-center rounded-[8px] text-slate-500 transition-colors hover:bg-red-50 hover:text-red-700"
-        aria-label="Hapus kategori"
-        title="Hapus"
-      >
-        <span className="material-symbols-outlined text-[16px]">delete</span>
-      </button>
-    </div>
-  );
-
-  const categoryCard = {
-    title: (category) => category.name,
-    subtitle: (category) => parentNameOf(category),
-    badges: [
-      (category) => (
-        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${category.isActive ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
-          {category.isActive ? "Aktif" : "Nonaktif"}
-        </span>
-      ),
-    ],
-    fields: [
-      { label: "Gambar", render: (category) => levelOf(category.id) === 3 && category.imageUrl ? <img src={resolveMediaUrl(category.imageUrl)} alt="" className="h-12 w-12 rounded object-cover ring-1 ring-slate-200" /> : <span className="text-slate-400 text-xs">—</span> },
-      { label: "Ikon", render: (category) => category.iconUrl ? <img src={resolveMediaUrl(category.iconUrl)} alt="" className="h-12 w-12 rounded object-cover ring-1 ring-slate-200" /> : <span className="text-slate-400 text-xs">—</span> },
-      { label: "Induk", render: (category) => parentNameOf(category) },
-      { label: "Urutan", render: (category) => category.sortOrder ?? 0 },
-    ],
-    footer: (category) => rowActions(category),
-  };
-
   const handleSave = async (form) => {
     if (!String(form.name || "").trim()) {
       toastError("Kategori", "Nama kategori wajib diisi.");
       return;
     }
-    const level = form.parent_id ? levelOf(form.parent_id) + 1 : 1;
+    const level = form.parent_id ? (levelOf(form.parent_id) || 1) + 1 : 1;
     const payload = {
       name: String(form.name).trim(),
       parent_id: form.parent_id ? Number(form.parent_id) : null,
       sort_order: Number(form.sort_order) || 0,
       is_active: Boolean(form.is_active),
+      // Ikon kategori sudah dihapus: kategori hanya menyimpan satu gambar, dan
+      // database hanya mengizinkan media pada level 3.
       image_url: level === 3 ? form.image_url || null : null,
-      icon_url: form.icon_url || null,
     };
     const isEdit = Boolean(editor.entity?.id);
     const actionId = actionTracker.startAction({
@@ -563,38 +516,105 @@ export default function AdminCategoryPage() {
     }
   };
 
-  const remove = async () => {
-    if (!deleteTarget) return;
+  // Tombol hapus pada form memanggil fungsi ini langsung; sebelumnya target
+  // hapus hanya disimpan di state tanpa pernah ada dialog konfirmasi sehingga
+  // penghapusan kategori tidak pernah benar-benar dijalankan.
+  const remove = async (target = deleteTarget) => {
+    if (!target) return;
+    setDeleteTarget(target);
     const confirmed = await confirmDelete({
       title: "Hapus Kategori",
-      text: `Kategori "${deleteTarget.name}" akan dihapus.`,
+      text: `Kategori "${target.name}" akan dihapus.`,
     });
-    if (!confirmed.isConfirmed) return;
+    if (!confirmed.isConfirmed) {
+      setDeleteTarget(null);
+      return;
+    }
 
     const actionId = actionTracker.startAction({
       title: "Hapus Kategori",
-      message: `Sedang menghapus ${deleteTarget.name}...`,
+      message: `Sedang menghapus ${target.name}...`,
       module: "categories",
       loadingTitle: "Menghapus...",
-      loadingMessage: `Menghapus ${deleteTarget.name}...`,
+      loadingMessage: `Menghapus ${target.name}...`,
       url: "/admin/categories",
       onStart: () => {
         setDeleteTarget(null);
-        if (editor.entity && String(editor.entity.id) === String(deleteTarget.id)) editor.close();
+        if (editor.entity && String(editor.entity.id) === String(target.id)) editor.close();
       },
     });
 
     try {
-      await deleteMutation.mutateAsync(deleteTarget.id);
+      await deleteMutation.mutateAsync(target.id);
       actionTracker.completeAction(actionId, { success: true, message: "Kategori berhasil dihapus.", toastTitle: "Sukses", toastMessage: "Kategori berhasil dihapus.", autoClosePanel: false });
-      if (editor.entity && String(editor.entity.id) === String(deleteTarget.id)) editor.close();
+      if (editor.entity && String(editor.entity.id) === String(target.id)) editor.close();
       categoriesQuery.refetch();
     } catch (error) {
       const msg = error?.response?.data?.message || "Gagal menghapus kategori.";
-      actionTracker.failAction(actionId, msg, { retryLabel: "Coba Lagi", onRetry: () => remove(), detailLabel: "Lihat Data", onDetail: () => editor.edit(editor.entity) });
+      actionTracker.failAction(actionId, msg, { retryLabel: "Coba Lagi", onRetry: () => remove(target), detailLabel: "Lihat Data", onDetail: () => editor.edit(editor.entity) });
     }
     setDeleteTarget(null);
   };
+
+  // ── Plotting kategori (drag & drop) ────────────────────────────────────
+  // Papan plotting hanya mengirim baris yang benar-benar berubah (induk dan
+  // urutan), satu per satu, supaya validasi hierarki di server tetap berlaku
+  // pada setiap langkah.
+  const [plotSaving, setPlotSaving] = useState(false);
+  const applyPlotPlan = useCallback(
+    async (plan) => {
+      if (!plan?.ok || !plan.updates?.length || plotSaving) return;
+      setPlotSaving(true);
+      let saved = 0;
+      try {
+        for (const item of plan.updates) {
+          await updateCategory(item.id, {
+            parent_id: item.parentId === null || item.parentId === undefined ? null : Number(item.parentId),
+            sort_order: Number(item.sortOrder) || 0,
+          });
+          saved += 1;
+        }
+        toastSuccess("Plotting kategori", `Struktur kategori tersimpan (${saved} baris disesuaikan).`);
+      } catch (error) {
+        const message = error?.response?.data?.message || "Perubahan struktur kategori gagal disimpan.";
+        toastError("Plotting kategori", saved ? `${message} ${saved} perubahan sebelumnya sudah tersimpan.` : message);
+      } finally {
+        setPlotSaving(false);
+        categoriesQuery.refetch();
+      }
+    },
+    [categoriesQuery, plotSaving],
+  );
+
+  // Kartu untuk mode tampilan grid (sebelumnya `categoryCard` tidak pernah
+  // didefinisikan sehingga mode kartu gagal dirender).
+  const categoryCard = useMemo(
+    () => ({
+      title: (category) => category.name,
+      subtitle: (category) =>
+        category.parentId ? `Induk: ${parentNameById.get(String(category.parentId)) || "-"}` : "Kategori utama",
+      image: (category) => category.imageUrl || null,
+      badges: [
+        (category) => (
+          <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-extrabold text-slate-600">
+            Level {levelOf(category.id)}
+          </span>
+        ),
+        (category) =>
+          category.isActive === false ? (
+            <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-700 ring-1 ring-inset ring-amber-100">
+              Nonaktif
+            </span>
+          ) : null,
+      ],
+      fields: [
+        { label: "Produk", render: (category) => category.productsCount ?? 0 },
+        { label: "Urutan", render: (category) => category.sortOrder ?? 0 },
+      ],
+      footer: () => <span className="text-[11px] font-bold text-emerald-700">Klik untuk buka detail</span>,
+    }),
+    [levelOf, parentNameById],
+  );
 
   return (
     <>
@@ -605,7 +625,7 @@ export default function AdminCategoryPage() {
           parents={rows}
           levelOf={levelOf}
           onSave={handleSave}
-          onDelete={editor.entity ? () => setDeleteTarget(editor.entity) : undefined}
+          onDelete={editor.entity ? () => remove(editor.entity) : undefined}
           saving={createMutation.isPending || updateMutation.isPending}
         />
       ) : (
@@ -635,6 +655,7 @@ export default function AdminCategoryPage() {
             onApplyDefaultColumns={columnVisibility.applyAsDefault}
             viewMode={viewMode}
             onChangeViewMode={setViewMode}
+            viewModeOptions={viewModeOptions}
             extraActions={
               <ExcelActionButtons
                 module="category"
@@ -659,9 +680,26 @@ export default function AdminCategoryPage() {
             emptyText="Kategori belum tersedia."
           />
           {!categoriesQuery.isLoading && !categoriesQuery.error && rows.length ? (
-            <>
-              <div className={viewMode === "grid" ? "sticky top-[var(--list-toolbar-h,0px)] z-30 bg-white [&_tbody]:hidden" : ""}>
-              <TopScrollbar {...hScroll} visible={hScroll.hasOverflow} width={hScroll.metrics.scrollWidth} />
+            viewMode === VIEW_MODE_PLOT ? (
+              <CategoryPlottingBoard
+                rows={rows}
+                saving={plotSaving}
+                onApply={applyPlotPlan}
+                onEdit={(category) => editor.edit(category)}
+              />
+            ) : viewMode === VIEW_MODE_GRID ? (
+              <RecordCardGrid
+                rows={filteredRows}
+                columns={visibleColumns}
+                card={categoryCard}
+                onRowClick={(category) => editor.edit(category)}
+                rowKey={(category) => category.id}
+                emptyText="Kategori belum tersedia."
+              />
+            ) : (
+              <>
+              <div>
+                <TopScrollbar {...hScroll} visible={hScroll.hasOverflow} width={hScroll.metrics.scrollWidth} />
                 <div ref={hScroll.scrollRef} onScroll={hScroll.handleTableScroll} className="w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain [overflow-y:clip] border border-slate-200 bg-white">
                   <table className="table-fixed border-collapse text-left text-sm" style={{ width: Math.max(tableLayout.totalWidth, 760), minWidth: "100%" }}>
                     <InteractiveColGroup columns={tableLayout.orderedColumns} getColumnStyle={tableLayout.getColumnStyle} leadingWidth={40} />
@@ -782,13 +820,6 @@ export default function AdminCategoryPage() {
                                 </td>
                               );
                             }
-                            if (column.key === "iconUrl") {
-                              return (
-                                <td key={column.key} className="px-4 py-3 text-slate-700">
-                                  {category.iconUrl ? <img src={resolveMediaUrl(category.iconUrl)} alt="" className="h-10 w-10 rounded object-cover ring-1 ring-slate-200" /> : <span className="text-slate-400 text-xs">—</span>}
-                                </td>
-                              );
-                            }
                             return (
                               <td key={column.key} className="px-4 py-3 text-slate-700">
                                 {formatTableValue(value)}
@@ -801,17 +832,8 @@ export default function AdminCategoryPage() {
                   </table>
                 </div>
               </div>
-              {viewMode === "grid" ? (
-                <RecordCardGrid
-                  rows={filteredRows}
-                  columns={visibleColumns}
-                  card={categoryCard}
-                  onRowClick={(category) => editor.edit(category)}
-                  rowKey={(category) => category.id}
-                  emptyText="Kategori belum tersedia."
-                />
-              ) : null}
-            </>
+              </>
+            )
           ) : null}
         </ListPageFrame>
       )}

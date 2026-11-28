@@ -20,7 +20,6 @@ final class CategoryResource extends JsonResource
             'slug' => $this->resource->slug(),
             'full_slug' => $this->resource->fullSlug(),
             'image_url' => $this->resource->imageUrl(),
-            'icon_url' => $this->resource->iconUrl(),
             'level' => $this->resource->level(),
             'sort_order' => $this->resource->sortOrder(),
             'products_count' => $this->resource->productsCount(),

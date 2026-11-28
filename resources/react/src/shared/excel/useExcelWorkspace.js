@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { usePanelTabs } from "@/shared/layout/tabs";
 import { exportExcel } from "./excelService";
-import { toastError } from "@/shared/utils/userFeedback";
+import { toastErrorLocal } from "@/shared/utils/userFeedback";
 
 export function useExcelWorkspace({ module, label, selectedRows = [], onCompleted, allowImport = true, allowExport = true, getRowId, rows = [] }) {
   const tabs = usePanelTabs();
@@ -27,7 +27,7 @@ export function useExcelWorkspace({ module, label, selectedRows = [], onComplete
     try {
       await exportExcel(module, targetIds);
     } catch (error) {
-      toastError(label, error?.message || "Export gagal.");
+      toastErrorLocal(label, error?.message || "Export gagal.");
     }
   };
 

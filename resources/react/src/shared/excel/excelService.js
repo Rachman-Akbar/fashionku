@@ -116,38 +116,43 @@ export async function importExcel(module, file, onUploadProgress, options = {}) 
 
   let response;
   try {
-    response = await apiClient.post(`/api/v1/excel/${module}/import`, formData, {
-      responseType: "blob",
-      onUploadProgress,
-    });
+    response = await apiClient.post(`/api/v1/excel/${module}/import`, formData, { onUploadProgress });
   } catch (error) {
     throw await normalizeBlobError(error, "Proses import Excel gagal.");
   }
 
-  const contentType = String(response.headers?.["content-type"] || "");
-  const successCount = Number(response.headers?.["x-import-success-count"] || 0);
-  const errorCount = Number(response.headers?.["x-import-error-count"] || 0);
+  const payload = response.data || {};
+  const data = payload.data || {};
 
-  if (contentType.includes("application/json")) {
-    const text = await response.data.text();
-    const payload = JSON.parse(text || "{}");
-    return {
-      successCount: Number(payload?.data?.success_count || 0),
-      errorCount: Number(payload?.data?.error_count || 0),
-      message: payload?.message || "Import selesai.",
-      errorFile: false,
-    };
-  }
+  const successCount = Number(data.success_count || 0);
+  const errorCount = Number(data.error_count || 0);
+  const skippedCount = Number(data.skipped_count || 0);
+  const totalRows = Number(data.total_rows || successCount + errorCount + skippedCount);
 
-  const filename = filenameFromHeaders(response.headers, `${module}-import-error.xlsx`);
-  downloadBlob(new Blob([response.data], { type: MIME_XLSX }), filename);
   return {
+    totalRows,
     successCount,
     errorCount,
-    message: `${successCount} data berhasil dan ${errorCount} data gagal. File error otomatis diunduh.`,
-    errorFile: true,
-    filename,
+    skippedCount,
+    message: payload.message || "Import selesai.",
+    errors: Array.isArray(data.errors) ? data.errors : [],
+    errorFile: data.error_file || null,
   };
+}
+
+/**
+ * Unduh file error import lewat tautan bertoken dari backend. Permintaan
+ * memakai apiClient supaya ikut membawa token autentikasi.
+ */
+export async function downloadImportErrorFile(url, fallbackFilename = "import-errors.xlsx") {
+  const response = await requestBlob(
+    () => apiClient.get(url, { responseType: "blob", headers: { Accept: MIME_XLSX } }),
+    "File error import gagal diunduh.",
+  );
+  await assertSpreadsheetResponse(response, "File error import kosong atau sudah kedaluwarsa.");
+  const filename = filenameFromHeaders(response.headers, fallbackFilename);
+  downloadBlob(new Blob([response.data], { type: MIME_XLSX }), filename);
+  return filename;
 }
 
 export function getExcelError(error) {

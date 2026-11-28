@@ -52,6 +52,9 @@ final class UpdateProductVariantUseCase
                 stockReserved: $current->stockReserved(),
                 stockBooked: $current->stockBooked(),
                 stockPreorder: $current->stockPreorder(),
+                preorderLimit: array_key_exists('preorder_limit', $data)
+                    ? max(0, (int) $data['preorder_limit'])
+                    : $current->preorderLimit(),
                 maxOrderQty: array_key_exists('max_order_qty', $data)
                     ? max(1, (int) $data['max_order_qty'])
                     : $current->maxOrderQty(),

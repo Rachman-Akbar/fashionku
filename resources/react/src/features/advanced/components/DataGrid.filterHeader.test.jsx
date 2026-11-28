@@ -149,3 +149,34 @@ describe("DataGrid filter header di setiap mode tampilan", () => {
     cleanup();
   });
 });
+
+describe("Header kolom aksi khusus", () => {
+  it("memakai tipografi yang sama dengan header kolom lain", () => {
+    render(<DataGrid columns={columns} rows={rows} renderSpecialActions={() => <button type="button">⋯</button>} />);
+
+    const headers = screen.getAllByRole("columnheader");
+    const actionHeader = headers.find((header) => header.textContent.includes("Aksi Khusus"));
+    const dataHeader = headers.find((header) => header.textContent.includes("Kode"));
+
+    expect(actionHeader).toBeTruthy();
+    expect(dataHeader).toBeTruthy();
+
+    const actionLabel = actionHeader.querySelector("span");
+    expect(actionLabel).toBeTruthy();
+    // Sama dengan label header kolom biasa: blok + extrabold + leading-4.
+    expect(actionLabel.className).toContain("block");
+    expect(actionLabel.className).toContain("font-extrabold");
+    expect(actionLabel.className).toContain("leading-4");
+
+    // Header kolom biasa menaruh font-extrabold pada tombol filternya.
+    const dataButton = dataHeader.querySelector("button");
+    expect(dataButton).toBeTruthy();
+    expect(dataButton.className).toContain("font-extrabold");
+
+    // Padding sel juga disamakan supaya tinggi & inset label identik.
+    expect(actionHeader.className).toContain("px-4");
+    expect(actionHeader.className).toContain("py-2.5");
+    expect(dataHeader.className).toContain("px-4");
+    expect(dataHeader.className).toContain("py-2.5");
+  });
+});

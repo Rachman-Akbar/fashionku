@@ -35,6 +35,8 @@ function normalizeVariant(variant = {}) {
     price: Number(variant.price || 0),
     stock: Number(variant.stock || 0),
     poStock: Number(variant.po_stock ?? variant.poStock ?? 0),
+    preorderLimit: Number(variant.preorder_limit ?? variant.preorderLimit ?? 0),
+    stockPreorder: Number(variant.stock_preorder ?? variant.stockPreorder ?? 0),
     maxOrderQty: Number(
       variant.max_order_qty ?? variant.maxOrderQty ?? 0,
     ) || 999999,
@@ -76,6 +78,9 @@ export function normalizeSellerProduct(row = {}) {
     price: Number(row.price ?? defaultVariant.price ?? 0),
     stock,
     poStock,
+    preorderLimit: Number(
+      row.preorder_limit ?? row.preorderLimit ?? defaultVariant.preorderLimit ?? 0,
+    ),
     maxOrderQty,
     minStock,
     totalStock: stock + poStock,
@@ -120,6 +125,7 @@ function serializeVariant(variant, index) {
     price: Number(variant.price || 0),
     stock: Number(variant.stock || 0),
     po_stock: Number(variant.poStock || 0),
+    preorder_limit: Math.max(0, Number(variant.preorderLimit || 0)),
     max_order_qty: Math.max(1, Number(variant.maxOrderQty || 999999)),
     min_stock: Math.max(0, Number(variant.minStock || 0)),
     is_default: index === 0,
@@ -154,6 +160,7 @@ export function serializeSellerProduct(values = {}) {
     payload.price = Number(values.price || 0);
     payload.stock = Number(values.stock || 0);
     payload.po_stock = Number(values.poStock || 0);
+    payload.preorder_limit = Math.max(0, Number(values.preorderLimit || 0));
     payload.max_order_qty = Math.max(1, Number(values.maxOrderQty || 999999));
     payload.min_stock = Math.max(0, Number(values.minStock || 0));
     payload.variants = [
@@ -165,6 +172,7 @@ export function serializeSellerProduct(values = {}) {
           price: values.price,
           stock: values.stock,
           poStock: values.poStock,
+          preorderLimit: values.preorderLimit,
           maxOrderQty: values.maxOrderQty,
           minStock: values.minStock,
           isDefault: true,

@@ -37,6 +37,25 @@ export function toastInfo(title, message = "") {
   toast.fire({ icon: "info", title, text: message || "" });
 }
 
+// Toast lokal: selalu tampil sebagai toast dan tidak pernah diteruskan ke
+// pusat notifikasi. Dipakai untuk aksi yang sudah jelas letaknya (mis. unduh
+// template/export Excel) sehingga tidak perlu membuka/mengantre panel notifikasi.
+function fireLocalToast(icon, title, message) {
+  return toast.fire({ icon, title, text: message || "" });
+}
+
+export function toastSuccessLocal(title, message = "") {
+  return fireLocalToast("success", title, message);
+}
+
+export function toastErrorLocal(title, message = "") {
+  return fireLocalToast("error", title, message);
+}
+
+export function toastInfoLocal(title, message = "") {
+  return fireLocalToast("info", title, message);
+}
+
 export function confirmDiscardChanges(label = "tab ini") {
   return Swal.fire({
     title: "Perubahan belum disimpan",

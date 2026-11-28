@@ -44,6 +44,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -154,11 +155,12 @@ final class ExcelController extends Controller
     public function import(Request $request, string $module): JsonResponse|BinaryFileResponse
     {
         $config = $this->getModuleConfig($module);
+        $fileRule = 'required|file|mimes:xlsx,xls'.($module === 'product' ? '|max:20480' : '');
 
         $request->validate([
-            'file' => 'required|file|mimes:xlsx,xls',
+            'file' => $fileRule,
             'create_missing_relations' => 'nullable|boolean',
-            'import_mode' => 'nullable|string|in:skip,upsert',
+            'import_mode' => 'nullable|string|in:create,update,upsert,skip',
         ]);
 
         $file = $request->file('file');
@@ -169,7 +171,7 @@ final class ExcelController extends Controller
         $importClass = $config['import'];
         $import = new $importClass;
 
-        // Teruskan mode import (upsert/skip) ke importer bila didukung.
+        // Teruskan mode import bila importer mendukungnya.
         if (property_exists($import, 'importMode')) {
             $import->importMode = $request->input('import_mode', 'upsert');
         }
@@ -178,30 +180,32 @@ final class ExcelController extends Controller
 
         $successCount = $import->getImportedCount();
         $errorCount = $import->getFailedCount();
-        $skippedCount = method_exists($import, 'getSkippedCount') ? $import->getSkippedCount() : 0;
+        $skippedCount = method_exists($import, 'getSkippedCount') ? (int) $import->getSkippedCount() : 0;
         $errors = $import->getErrors();
 
-        if ($errorCount > 0) {
-            $errorExport = new ErrorExport($errors, $config['label']);
-            $errorFilename = "{$module}-import-errors-".now()->format('Ymd-His').'.xlsx';
+        // Hasil import SELALU dikembalikan sebagai JSON supaya UI bisa
+        // menampilkan jumlah berhasil/gagal tanpa bergantung pada header
+        // respons file (header tidak terbaca lintas-origin sehingga UI dulu
+        // selalu menampilkan 0). File error disimpan sementara dan diunduh
+        // lewat tautan terpisah.
+        $errorFile = null;
 
-            // BinaryFileResponse tidak punya withHeaders(); gunakan header bag
-            // supaya UI tetap menerima jumlah sukses/gagal. Sebelumnya baris ini
-            // melempar Error dan membuat respons error jadi 500.
-            $response = Excel::download($errorExport, $errorFilename);
-            $response->headers->set('X-Import-Success-Count', (string) $successCount);
-            $response->headers->set('X-Import-Error-Count', (string) $errorCount);
-
-            return $response;
+        if ($errorCount > 0 && $errors !== []) {
+            $errorFile = $this->storeErrorFile($module, $config['label'], $errors);
         }
 
         return response()->json([
             'success' => true,
-            'message' => 'Import selesai.',
+            'message' => $errorCount > 0
+                ? "Import selesai: {$successCount} baris berhasil, {$errorCount} baris gagal."
+                : 'Import selesai.',
             'data' => [
+                'total_rows' => $successCount + $errorCount + $skippedCount,
                 'success_count' => $successCount,
                 'error_count' => $errorCount,
                 'skipped_count' => $skippedCount,
+                'error_file' => $errorFile,
+                'errors' => $this->summarizeErrors($errors),
             ],
         ]);
     }
@@ -209,9 +213,10 @@ final class ExcelController extends Controller
     public function preview(Request $request, string $module): JsonResponse
     {
         $config = $this->getModuleConfig($module);
+        $fileRule = 'required|file|mimes:xlsx,xls'.($module === 'product' ? '|max:20480' : '');
 
         $request->validate([
-            'file' => 'required|file|mimes:xlsx,xls',
+            'file' => $fileRule,
             'import_mode' => 'nullable|string|in:create,update,upsert,skip',
         ]);
 
@@ -346,6 +351,102 @@ final class ExcelController extends Controller
         ]);
     }
 
+    /**
+     * Simpan file error import ke disk sementara lalu kembalikan tautan unduh.
+     * Token acak dipakai sebagai nama file agar tidak bisa ditebak.
+     */
+    private function storeErrorFile(string $module, string $moduleLabel, array $errors): ?array
+    {
+        try {
+            $directory = storage_path('app/import-errors');
+
+            if (! is_dir($directory) && ! mkdir($directory, 0775, true) && ! is_dir($directory)) {
+                return null;
+            }
+
+            $this->pruneErrorFiles($directory);
+
+            $token = Str::random(40);
+            $filename = "{$module}-import-errors-".now()->format('Ymd-His').'.xlsx';
+            $binary = Excel::raw(new ErrorExport($errors, $moduleLabel), \Maatwebsite\Excel\Excel::XLSX);
+
+            file_put_contents($directory.DIRECTORY_SEPARATOR.$token.'.xlsx', $binary);
+            file_put_contents($directory.DIRECTORY_SEPARATOR.$token.'.json', (string) json_encode(['filename' => $filename]));
+
+            return [
+                'token' => $token,
+                'filename' => $filename,
+                'row_count' => count($errors),
+                'download_url' => url("/api/v1/excel/import-errors/{$token}"),
+            ];
+        } catch (\Throwable) {
+            // Kegagalan menyimpan file error tidak boleh menggagalkan laporan
+            // hasil import (jumlah berhasil/gagal tetap dikirim ke UI).
+            return null;
+        }
+    }
+
+    /** Ringkas daftar error importer jadi format seragam untuk UI. */
+    private function summarizeErrors(array $errors, int $limit = 200): array
+    {
+        $summary = [];
+
+        foreach ($errors as $error) {
+            if (count($summary) >= $limit) {
+                break;
+            }
+
+            $message = $error['error'] ?? null;
+
+            if (! $message && isset($error['errors'])) {
+                $message = is_array($error['errors']) ? implode('; ', array_map('strval', $error['errors'])) : (string) $error['errors'];
+            }
+
+            if (! $message && isset($error['attribute'])) {
+                $message = 'Kolom '.(string) $error['attribute'].' tidak valid.';
+            }
+
+            $row = $error['row'] ?? null;
+
+            $summary[] = [
+                'row' => $row !== null ? (int) $row : null,
+                'message' => (string) ($message ?: 'Baris gagal diproses.'),
+            ];
+        }
+
+        return $summary;
+    }
+
+    /** Hapus file error import yang lebih tua dari 1 hari. */
+    private function pruneErrorFiles(string $directory): void
+    {
+        $threshold = time() - 86400;
+
+        foreach (glob($directory.DIRECTORY_SEPARATOR.'*') ?: [] as $path) {
+            if (is_file($path) && filemtime($path) < $threshold) {
+                @unlink($path);
+            }
+        }
+    }
+
+    public function importErrors(string $token): BinaryFileResponse
+    {
+        abort_unless(preg_match('/^[A-Za-z0-9]{40}$/', $token) === 1, 404);
+
+        $directory = storage_path('app/import-errors');
+        $path = $directory.DIRECTORY_SEPARATOR.$token.'.xlsx';
+
+        abort_unless(is_file($path), 404, 'File error import tidak ditemukan atau sudah kedaluwarsa.');
+
+        $metaPath = $directory.DIRECTORY_SEPARATOR.$token.'.json';
+        $meta = is_file($metaPath) ? json_decode((string) file_get_contents($metaPath), true) : null;
+        $filename = is_array($meta) && ! empty($meta['filename']) ? (string) $meta['filename'] : 'import-errors.xlsx';
+
+        return response()->download($path, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
+    }
+
     private function getModuleConfig(string $module): array
     {
         if (! isset(self::MODULES[$module])) {
@@ -398,6 +499,13 @@ final class ExcelController extends Controller
         return $query->get();
     }
 
+    private function splitSemicolonValues(mixed $value): array
+    {
+        $value = trim((string) $value);
+
+        return $value === '' ? [] : array_map('trim', explode(';', $value));
+    }
+
     private function previewProduct(string $path, string $importMode): JsonResponse
     {
         $spreadsheet = IOFactory::load($path);
@@ -406,7 +514,8 @@ final class ExcelController extends Controller
         $productSheet = $spreadsheet->getSheetByName('template_produk')
             ?? $spreadsheet->getSheetByName('produk')
             ?? $spreadsheet->getSheet(0);
-        $bomSheet = $spreadsheet->getSheetByName('template_bahan_baku')
+        $bomSheet = $spreadsheet->getSheetByName('template_resep_hpp')
+            ?? $spreadsheet->getSheetByName('template_bahan_baku')
             ?? $spreadsheet->getSheetByName('bahan_baku');
 
         $productRows = $productSheet->toArray(null, true, true, false);
@@ -457,6 +566,18 @@ final class ExcelController extends Controller
             if ($name === '') {
                 $errors[] = "Baris {$rowNumber}: nama_produk wajib diisi.";
             }
+            foreach ([
+                'kode_produk' => 100,
+                'nama_produk' => 255,
+                'kode_sku_varian' => 100,
+                'nama_varian' => 255,
+                'brand' => 100,
+                'unit' => 30,
+            ] as $column => $maxLength) {
+                if (mb_strlen(trim((string) ($data[$column] ?? ''))) > $maxLength) {
+                    $errors[] = "Baris {$rowNumber}: {$column} maksimal {$maxLength} karakter.";
+                }
+            }
 
             $single = trim((string) ($data['kategori'] ?? ''));
             if ($single !== '') {
@@ -474,26 +595,158 @@ final class ExcelController extends Controller
                 }
             }
 
-            if ($sku === '') {
-                $errors[] = "Baris {$rowNumber}: kode_sku_varian wajib diisi.";
-            } elseif (isset($seenSkus[strtolower($sku)])) {
-                $errors[] = "Baris {$rowNumber}: SKU varian {$sku} duplikat dalam file.";
-            } else {
-                $seenSkus[strtolower($sku)] = true;
-                $exists = ProductVariantModel::query()
-                    ->whereRaw('LOWER(TRIM(sku)) = ?', [strtolower($sku)])
-                    ->exists();
+            $codeKey = strtolower($code);
+            $product = $code === ''
+                ? null
+                : DB::table('products')->whereRaw('LOWER(TRIM(code)) = ?', [$codeKey])->first(['id']);
+            if ($importMode === 'create' && $product) {
+                $errors[] = "Baris {$rowNumber}: kode produk {$code} sudah terdaftar.";
+            }
+            $nameOwner = $name === ''
+                ? null
+                : DB::table('products')->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($name)])
+                    ->when($product, fn ($query) => $query->where('id', '!=', $product->id))
+                    ->first(['id']);
+            if ($importMode === 'create' && $nameOwner) {
+                $errors[] = "Baris {$rowNumber}: nama produk {$name} sudah digunakan.";
+            }
+            if ($importMode === 'upsert' && $product && $nameOwner) {
+                $errors[] = "Baris {$rowNumber}: nama produk {$name} sudah dipakai produk lain.";
+            }
+            if ($importMode === 'update' && ! $product) {
+                $errors[] = "Baris {$rowNumber}: kode produk {$code} tidak ditemukan.";
+            }
 
-                if ($importMode === 'create' && $exists) {
+            if ($sku === '') {
+                if ($importMode === 'update') {
+                    $errors[] = "Baris {$rowNumber}: kode_sku_varian wajib diisi pada mode Update.";
+                }
+            } else {
+                $skuKey = strtolower($sku);
+                $existingSku = ProductVariantModel::query()
+                    ->whereRaw('LOWER(TRIM(sku)) = ?', [$skuKey])
+                    ->first();
+
+                if (isset($seenSkus[$skuKey]) && $seenSkus[$skuKey] !== $codeKey) {
+                    $errors[] = "Baris {$rowNumber}: SKU varian {$sku} digunakan oleh lebih dari satu produk dalam file.";
+                } else {
+                    $seenSkus[$skuKey] = $codeKey;
+                }
+
+                if ($importMode === 'create' && $existingSku) {
                     $errors[] = "Baris {$rowNumber}: SKU varian {$sku} sudah terdaftar.";
                 }
-                if ($importMode === 'update' && ! $exists) {
+                if ($importMode === 'update' && ! $existingSku) {
                     $errors[] = "Baris {$rowNumber}: SKU varian {$sku} tidak ditemukan.";
+                } elseif ($importMode === 'update' && $existingSku && $product
+                    && (int) $existingSku->product_id !== (int) $product->id) {
+                    $errors[] = "Baris {$rowNumber}: SKU varian {$sku} bukan milik produk {$code}.";
+                } elseif ($existingSku && $product && (int) $existingSku->product_id !== (int) $product->id) {
+                    $errors[] = "Baris {$rowNumber}: SKU varian {$sku} sudah dipakai produk lain.";
                 }
             }
 
-            if (($data['harga'] ?? '') !== '' && ! is_numeric($data['harga'])) {
-                $errors[] = "Baris {$rowNumber}: harga harus berupa angka.";
+            foreach (['harga', 'harga_normal', 'harga_promo'] as $priceColumn) {
+                if (($data[$priceColumn] ?? '') !== ''
+                    && (! is_numeric($data[$priceColumn]) || (float) $data[$priceColumn] < 0)) {
+                    $errors[] = "Baris {$rowNumber}: {$priceColumn} harus berupa angka nol atau lebih.";
+                }
+            }
+            foreach (['biaya_tenaga_kerja', 'biaya_overhead', 'biaya_lain', 'margin_persen'] as $costColumn) {
+                if (($data[$costColumn] ?? '') !== ''
+                    && (! is_numeric($data[$costColumn]) || (float) $data[$costColumn] < 0)) {
+                    $errors[] = "Baris {$rowNumber}: {$costColumn} harus berupa angka nol atau lebih.";
+                }
+            }
+            if (($data['hasil_jadi'] ?? '') !== ''
+                && (! is_numeric($data['hasil_jadi']) || (float) $data['hasil_jadi'] <= 0)) {
+                $errors[] = "Baris {$rowNumber}: hasil_jadi harus berupa angka lebih besar dari 0.";
+            }
+            foreach (['aktif', 'terapkan_harga_saran', 'hapus_hpp'] as $booleanColumn) {
+                if (($data[$booleanColumn] ?? '') !== ''
+                    && ! in_array(strtolower(trim((string) $data[$booleanColumn])), ['ya', 'tidak', 'true', 'false', '1', '0'], true)) {
+                    $errors[] = "Baris {$rowNumber}: {$booleanColumn} hanya boleh berisi ya/tidak, true/false, atau 1/0.";
+                }
+            }
+
+            foreach (['stok_tersedia', 'stok_po', 'stok_minimum', 'maks_pesanan'] as $stockColumn) {
+                if (($data[$stockColumn] ?? '') === '') {
+                    continue;
+                }
+
+                $minimum = $stockColumn === 'maks_pesanan' ? 1 : 0;
+                if (! is_numeric($data[$stockColumn])
+                    || (float) $data[$stockColumn] < $minimum
+                    || floor((float) $data[$stockColumn]) !== (float) $data[$stockColumn]) {
+                    $errors[] = "Baris {$rowNumber}: {$stockColumn} harus berupa bilangan bulat minimal {$minimum}.";
+                }
+            }
+
+            foreach (['atribut_produk', 'atribut_varian'] as $attributeColumn) {
+                $attributeText = trim((string) ($data[$attributeColumn] ?? ''));
+                if ($attributeText === '') {
+                    continue;
+                }
+
+                $attributeNames = [];
+                foreach (preg_split('/\s*,\s*/', $attributeText) ?: [] as $attributeSegment) {
+                    if (! str_contains($attributeSegment, ':')) {
+                        $errors[] = "Baris {$rowNumber}: format {$attributeColumn} harus nama:nilai.";
+                        break;
+                    }
+                    [$attributeName, $attributeValue] = explode(':', $attributeSegment, 2);
+                    $attributeName = strtolower(trim($attributeName));
+                    if ($attributeName === '' || trim($attributeValue) === '') {
+                        $errors[] = "Baris {$rowNumber}: nama dan nilai pada {$attributeColumn} wajib diisi.";
+                        break;
+                    }
+                    if (isset($attributeNames[$attributeName])) {
+                        $errors[] = "Baris {$rowNumber}: atribut {$attributeName} dicantumkan lebih dari sekali.";
+                        break;
+                    }
+                    $attributeNames[$attributeName] = true;
+                }
+            }
+
+            $materialCodes = $this->splitSemicolonValues($data['kode_bahan'] ?? '');
+            $quantities = $this->splitSemicolonValues($data['qty_pakai'] ?? '');
+            if ($materialCodes !== [] || $quantities !== []) {
+                if (count($materialCodes) !== count($quantities)
+                    || in_array('', $materialCodes, true)
+                    || in_array('', $quantities, true)) {
+                    $errors[] = "Baris {$rowNumber}: setiap kode_bahan harus memiliki qty_pakai yang berpasangan dan dipisahkan dengan titik koma (;).";
+                } else {
+                    foreach ($materialCodes as $materialIndex => $materialCode) {
+                        if (! RawMaterialModel::query()->whereRaw('LOWER(TRIM(code)) = ?', [strtolower($materialCode)])->exists()) {
+                            $errors[] = "Baris {$rowNumber}: Kode bahan {$materialCode} tidak ditemukan.";
+                        }
+                        if (! is_numeric($quantities[$materialIndex]) || (float) $quantities[$materialIndex] <= 0) {
+                            $errors[] = "Baris {$rowNumber}: qty_pakai bahan {$materialCode} harus berupa angka lebih besar dari 0.";
+                        }
+                    }
+                }
+            }
+
+            $hppMaterialCodes = $this->splitSemicolonValues($data['kode_bahan_hpp'] ?? '');
+            $hppQuantities = $this->splitSemicolonValues($data['qty_hpp'] ?? '');
+            if ($hppMaterialCodes !== [] || $hppQuantities !== []) {
+                if (count($hppMaterialCodes) !== count($hppQuantities)
+                    || in_array('', $hppMaterialCodes, true)
+                    || in_array('', $hppQuantities, true)) {
+                    $errors[] = "Baris {$rowNumber}: setiap kode_bahan_hpp harus memiliki qty_hpp yang berpasangan dan dipisahkan dengan titik koma (;).";
+                } else {
+                    foreach ($hppMaterialCodes as $materialIndex => $materialCode) {
+                        if (! RawMaterialModel::query()
+                            ->whereRaw('LOWER(TRIM(code)) = ?', [strtolower($materialCode)])
+                            ->where('is_active', true)
+                            ->exists()) {
+                            $errors[] = "Baris {$rowNumber}: Bahan HPP {$materialCode} tidak ditemukan atau tidak aktif.";
+                        }
+                        if (! is_numeric($hppQuantities[$materialIndex]) || (float) $hppQuantities[$materialIndex] <= 0) {
+                            $errors[] = "Baris {$rowNumber}: qty_hpp bahan {$materialCode} harus berupa angka lebih besar dari 0.";
+                        }
+                    }
+                }
             }
 
             if ($errors === []) {

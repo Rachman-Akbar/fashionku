@@ -17,7 +17,7 @@ return [
 
     'allowed_headers' => ['*'],
 
-    'exposed_headers' => [],
+    'exposed_headers' => ['Content-Disposition', 'X-Import-Success-Count', 'X-Import-Error-Count', 'X-Import-Skipped-Count'],
 
     'max_age' => 7200,
 

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useNotificationCenter } from "@/shared/notifications/NotificationCenterContext";
-import { showSuccess, showError, showLoading, closeLoading } from "@/shared/utils/sweetAlert";
+import { showSuccess } from "@/shared/utils/sweetAlert";
 
 const actionIdRef = { current: 0 };
 const SUCCESS_DISMISS_MS = 2500;
@@ -24,15 +24,7 @@ function generateActionId() {
 export function useAdminActionTracker() {
   const center = useNotificationCenter();
   const pendingRef = useRef(new Map());
-  const loadingRef = useRef(null);
   const [, forceRender] = useState(0);
-
-  const clearLoading = useCallback(() => {
-    if (loadingRef.current) {
-      closeLoading();
-      loadingRef.current = null;
-    }
-  }, []);
 
   const startAction = useCallback((action = {}) => {
     const id = generateActionId();
@@ -76,17 +68,13 @@ export function useAdminActionTracker() {
 
     center.openPanel("queue");
 
-    if (actionData.showLoading) {
-      clearLoading();
-      loadingRef.current = showLoading(actionData.loadingTitle, actionData.loadingMessage);
-    }
-
+    // Tutup tab/modal lebih dulu agar terasa langsung, tanpa menunggu proses.
     if (typeof actionData.onStart === "function") {
       actionData.onStart(id);
     }
 
     return id;
-  }, [center, clearLoading]);
+  }, [center]);
 
   const updateActionProgress = useCallback((id, progress, message) => {
     const action = pendingRef.current.get(id);
@@ -100,8 +88,6 @@ export function useAdminActionTracker() {
   const completeAction = useCallback((id, result = {}) => {
     const action = pendingRef.current.get(id);
     if (!action) return;
-
-    clearLoading();
 
     if (result.success) {
       center.update(id, {
@@ -141,13 +127,10 @@ export function useAdminActionTracker() {
 
     pendingRef.current.delete(id);
     forceRender((n) => n + 1);
-
-    showError(result.toastTitle || "Gagal", result.message || "Operasi gagal diselesaikan.");
-  }, [center, clearLoading]);
+  }, [center]);
 
   const failAction = useCallback((id, error, options = {}) => {
     const action = pendingRef.current.get(id);
-    clearLoading();
 
     center.update(id, {
       status: "failed",
@@ -163,9 +146,7 @@ export function useAdminActionTracker() {
 
     pendingRef.current.delete(id);
     forceRender((n) => n + 1);
-
-    showError(options.toastTitle || "Gagal", error || "Operasi gagal diselesaikan.");
-  }, [center, clearLoading]);
+  }, [center]);
 
   const dismiss = useCallback((id) => {
     pendingRef.current.delete(id);

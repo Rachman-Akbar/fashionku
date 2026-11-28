@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { downloadExcelTemplate, getExcelError } from "@/shared/excel/excelService";
-import { useNotificationCenter } from "@/shared/notifications/NotificationCenterContext";
+import { toastErrorLocal } from "@/shared/utils/userFeedback";
 
 const MODULE_LABELS = {
   product: "Produk",
@@ -16,7 +16,7 @@ const MODULE_LABELS = {
 };
 
 const MODULE_HELP = {
-  product: { relation: "Produk memakai 2 sheet: template_produk (baris dengan kode_produk sama digabung sebagai varian) dan template_bahan_baku (kode_sku_varian + kode_bahan + qty_pakai). Kategori cukup ditulis 1 kolom 'kategori' berisi nama daun yang sudah ada; sistem otomatis mencari path induknya.", content: "HPP tiap varian dihitung otomatis dari SUM(qty_pakai × harga satuan bahan) setelah resep berhasil diimport. Kode bahan atau kategori yang tidak ditemukan membatalkan baris tersebut." },
+  product: { relation: "Template mencakup data umum, harga, stok varian, atribut produk/varian, gambar, resep HPP, biaya, hasil jadi, margin, dan harga saran. Kategori cukup ditulis 1 kolom 'kategori' berisi nama daun yang sudah ada. Setiap baris mewakili satu SKU; ulangi SKU untuk resep per varian atau gambar galeri. Atribut gunakan format nama:nilai, dipisahkan koma.", content: "Gambar ditempelkan sebagai gambar Excel di sel kolom 'gambar' (bukan URL); gambar pertama menjadi thumbnail dan gambar tambahan masuk ke galeri. Stok awal dicatat seperti saat membuat produk manual. Untuk tab HPP produk gunakan 'kode_bahan_hpp' dan 'qty_hpp'; untuk resep per varian gunakan 'kode_bahan' dan 'qty_pakai'. Beberapa bahan dipisahkan titik koma (;) dengan urutan pasangan yang sama. Ulasan tidak diimpor karena bukan data produk saat pembuatan." },
   "raw-material": { relation: "Master bahan baku berdiri sendiri. Kode bahan harus unik per toko.", content: "Import ini tidak mengubah stok. Stok bahan baku dikelola melalui modul Stok Bahan Baku." },
   stock: { relation: "Gunakan SKU varian yang sudah tersedia. Import stok tidak membuat Produk atau Bahan Baku baru.", content: "Penambahan stok akan memakai bahan baku resep HPP otomatis jika resep tersedia." },
   customer: { relation: "Pelanggan dibuat sebagai User + seller_customers. Kode pelanggan unik per toko.", content: "Email digunakan untuk pencocokan pelanggan yang sudah ada." },
@@ -34,25 +34,6 @@ const IMPORT_MODES = [
   { value: "upsert", label: "Upsert (Default)", desc: "Buat baru bila belum ada, perbarui bila sudah ada.", icon: "sync", tone: "amber" },
 ];
 
-function Header({ icon, eyebrow, title, description, onClose }) {
-  return (
-    <header className="flex flex-col gap-4 border-b border-slate-200 bg-white px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-start gap-3">
-        <span className="material-symbols-outlined flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] bg-emerald-50 text-emerald-700">{icon}</span>
-        <div>
-          <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">{eyebrow}</p>
-          <h2 className="mt-1 text-xl font-black text-slate-950">{title}</h2>
-          {description ? <p className="mt-1 text-sm text-slate-500">{description}</p> : null}
-        </div>
-      </div>
-      <button type="button" onClick={onClose} className="inline-flex h-10 items-center justify-center gap-[5px] rounded-[10px] bg-slate-100 px-4 text-sm font-bold text-slate-700 hover:bg-slate-200">
-        <span className="material-symbols-outlined text-[18px]">close</span>
-        Tutup
-      </button>
-    </header>
-  );
-}
-
 function Step({ number, title, children }) {
   return (
     <div className="flex gap-4 border-b border-slate-100 py-5 last:border-b-0">
@@ -65,8 +46,7 @@ function Step({ number, title, children }) {
   );
 }
 
-function ImportPanel({ module, label, onStart, onClose }) {
-  const center = useNotificationCenter();
+function ImportPanel({ module, label, onStart }) {
   const [file, setFile] = useState(null);
   const [templatePending, setTemplatePending] = useState(false);
   const [importMode, setImportMode] = useState("upsert");
@@ -74,12 +54,10 @@ function ImportPanel({ module, label, onStart, onClose }) {
 
   const downloadTemplate = async () => {
     setTemplatePending(true);
-    const task = center.startTask({ title: `Template ${label}`, message: "Menyiapkan template Excel..." });
     try {
       await downloadExcelTemplate(module);
-      task.success("Template Excel berhasil diunduh.");
     } catch (error) {
-      task.fail(getExcelError(error));
+      toastErrorLocal(`Template ${label}`, getExcelError(error));
     } finally {
       setTemplatePending(false);
     }
@@ -92,18 +70,11 @@ function ImportPanel({ module, label, onStart, onClose }) {
 
   return (
     <div className="min-h-[65vh] overflow-hidden border border-slate-200 bg-white">
-      <Header
-        icon="upload_file"
-        eyebrow="Import Excel"
-        title={`Import ${label}`}
-        description="Unduh template resmi, isi datanya, lalu unggah file untuk memulai proses import."
-        onClose={onClose}
-      />
       <div className="grid gap-0 lg:grid-cols-[1fr_320px]">
         <div className="px-5 py-1 sm:px-7">
           <Step number="1" title="Unduh template resmi">
             {module === "product"
-              ? "Template berisi 7 sheet: template_produk, template_bahan_baku, contoh_produk, contoh_produk_varian, contoh_produk_hpp, contoh_produk_varian_hpp, dan penjelasan_kolom."
+              ? "Template berisi 6 sheet: template_produk, contoh_produk, contoh_produk_varian, contoh_produk_hpp, contoh_produk_varian_hpp, dan penjelasan_kolom. Isi semua data pada sheet template_produk."
               : "Template berisi 3 sheet: Template Kosong, Contoh Import, dan Penjelasan Kolom."}
             {help?.relation ? <p className="mt-2 text-xs text-slate-500">{help.relation}</p> : null}
             <div className="mt-3">
@@ -155,7 +126,7 @@ function ImportPanel({ module, label, onStart, onClose }) {
   );
 }
 
-export function ExcelImportPage({ module, label, onStart, onClose }) {
+export function ExcelImportPage({ module, label, onStart }) {
   const moduleLabel = label || MODULE_LABELS[module] || module;
-  return <ImportPanel module={module} label={moduleLabel} onStart={onStart} onClose={onClose} />;
+  return <ImportPanel module={module} label={moduleLabel} onStart={onStart} />;
 }

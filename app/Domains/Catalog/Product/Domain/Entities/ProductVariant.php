@@ -17,6 +17,7 @@ final class ProductVariant
         private readonly ?int $stockReserved = 0,
         private readonly ?int $stockBooked = 0,
         private readonly ?int $stockPreorder = 0,
+        private readonly ?int $preorderLimit = 0,
         private readonly ?int $maxOrderQty = 999999,
         private readonly ?int $minStock = 0,
         private readonly ?bool $allowsPreorder = null,
@@ -76,6 +77,11 @@ final class ProductVariant
     public function stockPreorder(): int
     {
         return (int) $this->stockPreorder;
+    }
+
+    public function preorderLimit(): int
+    {
+        return (int) $this->preorderLimit;
     }
 
     public function maxOrderQty(): int

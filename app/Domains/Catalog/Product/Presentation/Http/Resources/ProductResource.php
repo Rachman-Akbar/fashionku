@@ -58,6 +58,7 @@ final class ProductResource extends JsonResource
             'max_order_qty' => $targetMaxOrderQty,
             'min_stock' => $targetMinStock,
             'po_stock' => $internal && $targetVariant ? $targetVariant->poStock() : null,
+            'preorder_limit' => $internal && $targetVariant ? $targetVariant->preorderLimit() : null,
             'total_stock' => $internal && $targetVariant ? $targetVariant->totalStock() : $available,
             'average_rating' => $product->averageRating(),
             'review_count' => $product->reviewCount(),

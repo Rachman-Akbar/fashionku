@@ -329,6 +329,7 @@ final class EloquentProductRepository implements ProductRepositoryInterface
                     'stock_reserved',
                     'stock_booked',
                     'stock_preorder',
+                    'preorder_limit',
                     'max_order_qty',
                     'min_stock',
                     'is_default',

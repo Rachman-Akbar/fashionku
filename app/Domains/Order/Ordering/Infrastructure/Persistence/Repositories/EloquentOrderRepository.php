@@ -164,7 +164,24 @@ class EloquentOrderRepository implements OrderRepositoryInterface
         }
 
         if (! empty($filters['order_type'])) {
-            $query->where('order_type', $filters['order_type']);
+            $orderType = strtolower(trim((string) $filters['order_type']));
+
+            if ($orderType === 'preorder') {
+                $query->where(function ($typeQuery): void {
+                    $typeQuery->where('is_preorder', true)
+                        ->orWhere('order_type', 'preorder');
+                });
+            } elseif (in_array($orderType, ['reguler', 'normal'], true)) {
+                $query->whereIn('order_type', ['reguler', 'normal'])
+                    ->where(function ($typeQuery): void {
+                        $typeQuery->where('is_preorder', false)
+                            ->orWhereNull('is_preorder');
+                    });
+            } elseif (in_array($orderType, ['terjadwal', 'booking'], true)) {
+                $query->whereIn('order_type', ['terjadwal', 'booking']);
+            } else {
+                $query->where('order_type', $orderType);
+            }
         }
 
         if (! empty($filters['date_from'])) {

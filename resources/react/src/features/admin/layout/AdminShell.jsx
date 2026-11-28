@@ -29,7 +29,7 @@ export const ADMIN_NAV_ITEMS = [
   { href: "/admin/bahan-baku", label: "Bahan Baku", icon: "science", group: "Master Data" },
   { href: "/admin/customers", label: "Pelanggan", icon: "groups", group: "Master Data" },
 
-  { href: "/admin/orders", label: "Pesanan dan Penjualan", icon: "receipt_long", group: "Operasional" },
+  { href: "/admin/orders", label: "Penjualan", icon: "receipt_long", group: "Operasional" },
   { href: "/admin/stock", label: "Stock", icon: "warehouse", group: "Operasional" },
   { href: "/admin/hpp-report", label: "Laporan HPP", icon: "trending_up", group: "Operasional" },
   { href: "/admin/cashflow", label: "Keuangan", icon: "account_balance_wallet", group: "Operasional" },
@@ -69,10 +69,10 @@ function AdminShellInner({ children }) {
   const alertItems = useMemo(() => {
     const now = new Date().toISOString();
     const items = [];
-    if (lowStock > 0) items.push({ id: "alert:stock", alert: true, module: "stock", type: "warning", title: "Stok menipis", message: `${lowStock} produk perlu restock.`, url: "/admin/stock", read_at: null, created_at: now });
-    if (financeDue > 0) items.push({ id: "alert:finance", alert: true, module: "payments", type: "warning", title: "Jatuh tempo terdekat", message: `${financeDue} tagihan jatuh tempo dalam 3 hari.`, url: "/admin/cashflow", read_at: null, created_at: now });
-    if (scheduleDue > 0) items.push({ id: "alert:schedule", alert: true, module: "general", type: "warning", title: "Jadwal mendekati", message: `${scheduleDue} jadwal belum selesai dalam 3 hari.`, url: "/admin/planner", read_at: null, created_at: now });
-    if (hppNew > 0) items.push({ id: "alert:hpp", alert: true, module: "hpp", type: "warning", title: "Data HPP baru", message: `${hppNew} perubahan HPP baru.`, url: "/admin/hpp-report", read_at: null, created_at: now });
+    if (lowStock > 0) items.push({ id: "alert:stock", alert: true, tab: "marketplace", module: "stock", type: "warning", title: "Stok menipis", message: `${lowStock} produk perlu restock.`, url: "/admin/stock", read_at: null, created_at: now });
+    if (financeDue > 0) items.push({ id: "alert:finance", alert: true, tab: "marketplace", module: "payments", type: "warning", title: "Jatuh tempo terdekat", message: `${financeDue} tagihan jatuh tempo dalam 3 hari.`, url: "/admin/cashflow", read_at: null, created_at: now });
+    if (scheduleDue > 0) items.push({ id: "alert:schedule", alert: true, tab: "marketplace", module: "general", type: "warning", title: "Jadwal mendekati", message: `${scheduleDue} jadwal belum selesai dalam 3 hari.`, url: "/admin/planner", read_at: null, created_at: now });
+    if (hppNew > 0) items.push({ id: "alert:hpp", alert: true, tab: "marketplace", module: "hpp", type: "warning", title: "Data HPP baru", message: `${hppNew} perubahan HPP baru.`, url: "/admin/hpp-report", read_at: null, created_at: now });
     return items;
   }, [lowStock, financeDue, scheduleDue, hppNew]);
 

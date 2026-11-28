@@ -49,8 +49,7 @@ class OrderTypeGuardrailsTest extends TestCase
             'notes' => 'Stok awal',
         ]);
 
-        // Set kapasitas preorder agar preorder otomatis dapat diproses (G-10).
-        DB::table('product_variants')->where('id', $this->variantId)->update(['stock_preorder' => 20]);
+        DB::table('product_variants')->where('id', $this->variantId)->update(['preorder_limit' => 20]);
 
         // Siapkan jadwal untuk pengujian booking (G-11).
         DB::table('schedules')->insert([

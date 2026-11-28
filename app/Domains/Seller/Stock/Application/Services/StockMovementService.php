@@ -120,7 +120,18 @@ final class StockMovementService
                 }
 
                 $column = self::DIMENSION_COLUMNS[$dimension];
-                $nextBalance = (int) $variant->{$column} + (int) $item->quantity;
+                $quantity = (int) $item->quantity;
+                if ($dimension === 'preorder') {
+                    $preorderLimit = (int) $variant->preorder_limit;
+                    $remainingPreorder = max(0, $preorderLimit - (int) $variant->stock_preorder);
+                    if ($preorderLimit <= 0 || $quantity > $remainingPreorder) {
+                        throw new InvalidArgumentException(
+                            'Kapasitas preorder tersisa '.$remainingPreorder.' unit. Kurangi jumlah pesanan atau tunggu restock.'
+                        );
+                    }
+                }
+
+                $nextBalance = (int) $variant->{$column} + $quantity;
                 $variant->forceFill([$column => $nextBalance])->save();
 
                 $this->saveItemMovement(
@@ -128,7 +139,7 @@ final class StockMovementService
                     $item,
                     $movementKey,
                     'reservation',
-                    -1 * (int) $item->quantity,
+                    -1 * $quantity,
                     $nextBalance,
                     $dimension,
                     'checkout',
@@ -503,18 +514,22 @@ final class StockMovementService
                         (string) $orderIdValue
                     );
                 } else {
-                    $this->saveItemMovement(
-                        $orderIdValue,
-                        $item,
-                        'cancel-release.preorder',
-                        'status',
-                        0,
-                        (int) $variant->stock_preorder,
-                        'preorder',
-                        'order_cancelled',
-                        'Komitmen preorder dibatalkan',
-                        (string) $orderIdValue
-                    );
+                    if (! $this->hasMovement((int) $item->order_item_id, 'preorder-fulfilled')) {
+                        $nextBalance = (int) $variant->stock_preorder - $quantity;
+                        $variant->forceFill(['stock_preorder' => $nextBalance])->save();
+                        $this->saveItemMovement(
+                            $orderIdValue,
+                            $item,
+                            'cancel-release.preorder',
+                            'release',
+                            -1 * $quantity,
+                            $nextBalance,
+                            'preorder',
+                            'order_cancelled',
+                            'Komitmen preorder dibatalkan',
+                            (string) $orderIdValue
+                        );
+                    }
                 }
 
                 continue;
@@ -569,6 +584,7 @@ final class StockMovementService
                 'product_variants.stock_reserved',
                 'product_variants.stock_booked',
                 'product_variants.stock_preorder',
+                'product_variants.preorder_limit',
                 'product_variants.max_order_qty',
                 'products.allows_preorder',
             ]);

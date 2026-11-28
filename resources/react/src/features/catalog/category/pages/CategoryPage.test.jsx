@@ -10,7 +10,6 @@ vi.mock("@/features/catalog/category/services/categoryService", () => ({
     slug: "pakaian",
     level: 1,
     image_url: "http://cdn.test/pakaian.jpg",
-    icon_url: null,
     children: [
       {
         id: 2,
@@ -18,7 +17,6 @@ vi.mock("@/features/catalog/category/services/categoryService", () => ({
         slug: "pakaian-pria",
         level: 2,
         image_url: "http://cdn.test/pakaian-pria.jpg",
-        icon_url: null,
         children: [],
       },
     ],

@@ -13,7 +13,6 @@ final class Category
         private string $slug,
         private string $fullSlug,
         private ?string $imageUrl,
-        private ?string $iconUrl,
         private int $level,
         private int $sortOrder,
         private int $productsCount,
@@ -37,7 +36,6 @@ final class Category
         bool $isActive = true,
         bool $isVisibleInMenu = true,
         ?string $imageUrl = null,
-        ?string $iconUrl = null,
     ): self {
         $level = $parent ? $parent->level() + 1 : 1;
         $parentId = $parent?->id();
@@ -50,7 +48,6 @@ final class Category
             slug: $slug,
             fullSlug: $fullSlug,
             imageUrl: $imageUrl,
-            iconUrl: $iconUrl,
             level: $level,
             sortOrder: $sortOrder,
             productsCount: 0,
@@ -72,10 +69,6 @@ final class Category
 
         if (array_key_exists('image_url', $data)) {
             $this->imageUrl = $data['image_url'];
-        }
-
-        if (array_key_exists('icon_url', $data)) {
-            $this->iconUrl = $data['icon_url'];
         }
 
         if (array_key_exists('sort_order', $data)) {
@@ -163,11 +156,6 @@ final class Category
     public function imageUrl(): ?string
     {
         return $this->imageUrl;
-    }
-
-    public function iconUrl(): ?string
-    {
-        return $this->iconUrl;
     }
 
     public function level(): int

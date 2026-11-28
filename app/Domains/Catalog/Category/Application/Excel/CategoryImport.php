@@ -84,7 +84,6 @@ class CategoryImport extends BaseImport implements SkipsUnknownSheets, WithEvent
             'kategori_level_2' => 'nullable|string|max:255',
             'kategori_level_3' => 'nullable|string|max:255',
             'image_url' => 'nullable|string',
-            'icon_url' => 'nullable|string',
             'sort_order' => 'nullable|integer|min:0',
             'aktif' => 'nullable|in:ya,tidak,true,false,1,0',
             'visible_in_menu' => 'nullable|in:ya,tidak,true,false,1,0',
@@ -132,10 +131,6 @@ class CategoryImport extends BaseImport implements SkipsUnknownSheets, WithEvent
 
                     if (! empty($data['image_url']) && is_string($data['image_url'])) {
                         $payload['image_url'] = $data['image_url'];
-                    }
-
-                    if (! empty($data['icon_url']) && is_string($data['icon_url'])) {
-                        $payload['icon_url'] = $data['icon_url'];
                     }
 
                     $service->resolveOrCreate($levels, $payload);

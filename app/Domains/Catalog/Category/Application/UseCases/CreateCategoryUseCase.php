@@ -38,7 +38,6 @@ final class CreateCategoryUseCase
         }
 
         $imageUrl = $payload['image_url'];
-        $iconUrl = $payload['icon_url'];
 
         $category = Category::createNew(
             parent: $parent,
@@ -48,7 +47,6 @@ final class CreateCategoryUseCase
             isActive: (bool) $payload['is_active'],
             isVisibleInMenu: (bool) $payload['is_visible_in_menu'],
             imageUrl: $imageUrl,
-            iconUrl: $iconUrl,
         );
 
         return $this->repository->save($category);

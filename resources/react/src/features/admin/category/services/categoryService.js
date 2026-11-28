@@ -17,8 +17,8 @@ function normalizeCategory(row) {
     sortOrder: Number(row.sort_order ?? row.sortOrder ?? 0),
     isActive: row.is_active !== false,
     isVisibleInMenu: row.is_visible_in_menu !== false,
+    // Satu kategori = satu gambar (ikon kategori sudah dihapus).
     imageUrl: row.image_url || "",
-    iconUrl: row.icon_url || "",
     productsCount: Number(row.products_count ?? 0),
     level: Number(row.level ?? 0),
     raw: row,

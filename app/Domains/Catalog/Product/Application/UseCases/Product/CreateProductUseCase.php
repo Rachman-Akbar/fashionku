@@ -69,6 +69,7 @@ final class CreateProductUseCase
                     priceSale: isset($data['price_sale']) ? (float) $data['price_sale'] : null,
                     stock: max(0, (int) ($data['stock'] ?? 0)),
                     poStock: max(0, (int) ($data['po_stock'] ?? 0)),
+                    preorderLimit: max(0, (int) ($data['preorder_limit'] ?? 0)),
                     maxOrderQty: max(1, (int) ($data['max_order_qty'] ?? 999999)),
                     minStock: max(0, (int) ($data['min_stock'] ?? 0)),
                     isDefault: true
@@ -94,6 +95,7 @@ final class CreateProductUseCase
                         priceSale: isset($variantData['price_sale']) ? (float) $variantData['price_sale'] : null,
                         stock: max(0, (int) ($variantData['stock'] ?? 0)),
                         poStock: max(0, (int) ($variantData['po_stock'] ?? 0)),
+                        preorderLimit: max(0, (int) ($variantData['preorder_limit'] ?? 0)),
                         maxOrderQty: max(1, (int) ($variantData['max_order_qty'] ?? 999999)),
                         minStock: max(0, (int) ($variantData['min_stock'] ?? 0)),
                         isDefault: array_key_exists('is_default', $variantData)

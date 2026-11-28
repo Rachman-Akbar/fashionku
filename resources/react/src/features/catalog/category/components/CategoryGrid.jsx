@@ -28,7 +28,7 @@ export function CategoryGrid() {
       {!navigationQuery.isLoading && !navigationQuery.error && (
         <div className="grid grid-cols-4 md:grid-cols-8 gap-3">
           {categories.map((category) => {
-            const image = category.image_url || category.icon_url;
+            const image = category.image_url;
             return (
             <Link
               key={category.id || category.slug}

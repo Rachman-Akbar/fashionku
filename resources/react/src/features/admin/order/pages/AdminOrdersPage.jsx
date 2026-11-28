@@ -191,6 +191,7 @@ toolbar={(
                     options={[
                       { value: "reguler", label: "Reguler" },
                       { value: "terjadwal", label: "Pesanan Terjadwal" },
+                      { value: "preorder", label: "Preorder" },
                       { value: "manual", label: "Manual" },
                     ]}
                     placeholder="Semua tipe"

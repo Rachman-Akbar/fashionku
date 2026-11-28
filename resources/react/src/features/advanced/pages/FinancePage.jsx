@@ -230,8 +230,8 @@ export default function FinancePage({ mode = "cashflow" }) {
   const isDebtMode = mode !== "cashflow";
   const [viewMode, setViewMode] = useState("list");
   const viewModeOptions = [
-    { value: "list", label: "Daftar", icon: "view_list" },
-    { value: "chart", label: "Grafik", icon: "insert_chart" },
+    { key: "list", label: "Daftar", icon: "view_list" },
+    { key: "chart", label: "Grafik", icon: "insert_chart" },
   ];
   const financeCard = {
     title: (row) => row.title || row.reference_number || "Data Keuangan",

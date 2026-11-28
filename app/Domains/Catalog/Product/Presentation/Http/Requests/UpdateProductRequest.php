@@ -117,6 +117,7 @@ final class UpdateProductRequest extends FormRequest
             'variants.*.price_sale' => ['nullable', 'numeric', 'min:0'],
             'variants.*.stock' => ['nullable', 'integer', 'min:0'],
             'variants.*.po_stock' => ['nullable', 'integer', 'min:0'],
+            'variants.*.preorder_limit' => ['nullable', 'integer', 'min:0'],
             'variants.*.min_stock' => ['nullable', 'integer', 'min:0'],
             'variants.*.max_order_qty' => ['nullable', 'integer', 'min:1'],
             'variants.*.is_default' => ['nullable', 'boolean'],

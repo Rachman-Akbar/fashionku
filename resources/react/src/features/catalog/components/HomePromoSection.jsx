@@ -104,7 +104,7 @@ function PromotionCarousel({ promos }) {
 }
 
 function CategoryChip({ category }) {
-  const image = category.image_url || category.icon_url;
+  const image = category.image_url;
   return (
     <Link
       to={getCategoryHref(category)}
@@ -179,7 +179,7 @@ const categoryCards = useMemo(() => {
 
   // Separate component for Level 3 category images (no card styling)
   function Level3CategoryImage({ category }) {
-    const image = category.image_url || category.icon_url;
+    const image = category.image_url;
     return (
       <Link
         to={getCategoryHref(category)}

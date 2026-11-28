@@ -61,8 +61,12 @@ export function DataViewHeader({
               {columns.map((column) => {
                 if (actionsKey && column.key === actionsKey) {
                   return (
-                    <th key={column.key} className="border-b border-slate-200 px-3 py-2.5 text-right align-middle" style={cellWidth(column)}>
-                      {actionsContent || actionsLabel}
+                    <th key={column.key} className="whitespace-nowrap border-b border-slate-200 px-4 py-2.5 text-right align-middle" style={cellWidth(column)}>
+                      {typeof (actionsContent || actionsLabel) === "string" ? (
+                        <span className="block normal-case font-extrabold leading-4">{actionsContent || actionsLabel}</span>
+                      ) : (
+                        actionsContent || actionsLabel
+                      )}
                     </th>
                   );
                 }

@@ -179,7 +179,6 @@ final class EloquentCategoryRepository implements CategoryRepositoryInterface
         $model->slug = $category->slug();
         $model->full_slug = $category->fullSlug();
         $model->image_url = $category->imageUrl();
-        $model->icon_url = $category->iconUrl();
         $model->save();
 
         $this->clearCache();
@@ -241,7 +240,6 @@ final class EloquentCategoryRepository implements CategoryRepositoryInterface
                         'slug',
                         'full_slug',
                         'image_url',
-                        'icon_url',
                         'created_by',
                         'updated_by',
                         'created_at',
@@ -270,7 +268,6 @@ final class EloquentCategoryRepository implements CategoryRepositoryInterface
                         'slug' => (string) $model->slug,
                         'full_slug' => (string) $model->full_slug,
                         'image_url' => $model->image_url,
-                        'icon_url' => $model->icon_url,
                         'created_by' => $model->created_by,
                         'updated_by' => $model->updated_by,
                         'created_at' => $model->created_at?->toDateTimeString(),
@@ -285,12 +282,12 @@ final class EloquentCategoryRepository implements CategoryRepositoryInterface
     private function categoryRowsCacheKey(bool $menuOnly, bool $includeInactive): string
     {
         if ($menuOnly) {
-            return 'catalog_categories_menu_rows_active_v4';
+            return 'catalog_categories_menu_rows_active_v5';
         }
 
         return $includeInactive
-            ? 'catalog_categories_tree_rows_manage_v4'
-            : 'catalog_categories_tree_rows_active_v4';
+            ? 'catalog_categories_tree_rows_manage_v5'
+            : 'catalog_categories_tree_rows_active_v5';
     }
 
     /**

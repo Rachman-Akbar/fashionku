@@ -30,6 +30,7 @@ export const ProductStockFields = memo(function ProductStockFields({
   mode,
   stock,
   minStock,
+  preorderLimit,
   maxOrderQty,
   variants,
   errors,
@@ -102,6 +103,20 @@ export const ProductStockFields = memo(function ProductStockFields({
     </FormField>
   );
 
+  const preorderField = (row, error) => (
+    <FormField label="Batas preorder" error={error}>
+      <QuantityInput
+        min="0"
+        value={row.preorderLimit ?? 0}
+        onChange={(value) => (row.isSimple ? updateSimple("preorderLimit", value) : updateVariant(row.index, "preorderLimit", value))}
+        className={compactInput}
+        title="Batas total preorder aktif. Isi 0 untuk menonaktifkan preorder."
+        ariaLabel={`Batas preorder ${row.name || "produk"}`}
+      />
+      <p className="mt-1 text-[10px] leading-4 text-slate-400">0 = preorder nonaktif. Pesanan preorder aktif tidak dapat melebihi batas ini.</p>
+    </FormField>
+  );
+
   return (
     <div className="space-y-4">
       <section className="rounded-[10px] bg-white p-4 ring-1 ring-slate-200">
@@ -113,8 +128,8 @@ export const ProductStockFields = memo(function ProductStockFields({
             </div>
             <p className="text-xs text-slate-500">
               {isNew
-                ? "Isi stok awal, minimal stok, dan batas order. Setelah tersimpan, perubahan stok tercatat sebagai pergerakan di menu Persediaan."
-                : "Saldo stok diubah lewat menu Persediaan agar tercatat sebagai pergerakan. Minimal stok dan batas order bisa diubah di sini."}
+                ? "Isi stok awal, minimal stok, batas order per transaksi, dan kapasitas preorder. Setelah tersimpan, perubahan stok tercatat di menu Persediaan."
+                : "Saldo stok diubah lewat menu Persediaan. Minimal stok, batas order per transaksi, dan kapasitas preorder bisa diatur di sini."}
             </p>
           </div>
           <div className="rounded-[8px] bg-slate-50 px-3 py-1.5 text-right ring-1 ring-inset ring-slate-200">
@@ -125,16 +140,17 @@ export const ProductStockFields = memo(function ProductStockFields({
 
         <div className="mt-3 space-y-2">
           {mode === "simple" ? (
-            <div className="grid gap-2.5 sm:grid-cols-3">
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
               {stockField(isNew ? "Stok awal" : "Stok", { isSimple: true, name: "Default", stock }, errors.stock)}
               {minStockField({ isSimple: true, name: "Default", minStock }, errors.minStock)}
               {maxOrderField({ isSimple: true, name: "Default", maxOrderQty }, errors.maxOrderQty)}
+              {preorderField({ isSimple: true, name: "Default", preorderLimit }, errors.preorderLimit)}
             </div>
           ) : (
             variants.map((variant, index) => (
               <div
                 key={variant.id || variant.clientId || `stock-${index}`}
-                className="grid gap-2.5 rounded-[8px] border border-slate-100 bg-slate-50/70 p-2.5 sm:grid-cols-2 sm:items-end lg:grid-cols-[minmax(0,190px)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]"
+                className="grid gap-2.5 rounded-[8px] border border-slate-100 bg-slate-50/70 p-2.5 sm:grid-cols-2 sm:items-end lg:grid-cols-[minmax(0,190px)_repeat(4,minmax(0,1fr))]"
               >
                 <div className="min-w-0">
                   <span className="mb-1.5 block text-xs font-extrabold text-slate-700">
@@ -146,6 +162,7 @@ export const ProductStockFields = memo(function ProductStockFields({
                 {stockField(isNew ? "Stok awal" : "Stok", { ...variant, index, name: variant.name || `Variant ${index + 1}` })}
                 {minStockField({ ...variant, index, name: variant.name || `Variant ${index + 1}` })}
                 {maxOrderField({ ...variant, index, name: variant.name || `Variant ${index + 1}` })}
+                {preorderField({ ...variant, index, name: variant.name || `Variant ${index + 1}` })}
               </div>
             ))
           )}

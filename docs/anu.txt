@@ -1,1 +1,6 @@
-pengen nambah fitur target dan BEP
+pengen nambah fitur target dan BEP 
+
+Laporan (read only)
+    1. rate 
+    2. hpp
+    3. bep

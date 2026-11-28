@@ -445,19 +445,31 @@ class CreateOrderUseCase
     {
         $requestedType = in_array($requestedType, ['reguler', 'terjadwal'], true) ? $requestedType : 'reguler';
         $needsPreorder = false;
+        $quantitiesByVariant = collect($items)
+            ->groupBy(fn (array $item): int => (int) $item['variant_id'])
+            ->map(fn ($variantItems): int => $variantItems->sum(fn (array $item): int => (int) $item['quantity']));
+        $variants = DB::table('product_variants')
+            ->whereIn('id', $quantitiesByVariant->keys())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
 
         foreach ($items as $item) {
-            $variant = DB::table('product_variants')
-                ->where('id', $item['variant_id'])
-                ->lockForUpdate()
-                ->first();
+            $variantId = (int) $item['variant_id'];
+            if ($quantitiesByVariant->get($variantId) === null) {
+                continue;
+            }
+            $quantity = (int) $quantitiesByVariant->get($variantId);
+            $quantitiesByVariant->forget($variantId);
+            $variant = $variants->get($variantId);
 
             if (! $variant) {
                 throw new RuntimeException("Data varian {$item['product_name']} tidak ditemukan.");
             }
 
             $maxOrderQty = (int) $variant->max_order_qty;
-            if ($maxOrderQty > 0 && (int) $item['quantity'] > $maxOrderQty) {
+            if ($maxOrderQty > 0 && $quantity > $maxOrderQty) {
                 throw new RuntimeException(
                     "Maksimal {$maxOrderQty} unit {$item['product_name']} per pesanan."
                 );
@@ -465,7 +477,6 @@ class CreateOrderUseCase
 
             $available = (int) $variant->stock - (int) $variant->stock_reserved - (int) $variant->stock_booked;
             $available = max(0, $available);
-            $quantity = (int) $item['quantity'];
 
             if ($quantity <= $available) {
                 continue;
@@ -488,12 +499,14 @@ class CreateOrderUseCase
                     );
                 }
 
-                // G-10: preorder harus mempertimbangkan kapasitas stock_preorder,
-                // bukan hanya stock = 0.
+                // Preorder dihitung sebagai komitmen aktif terhadap batas yang
+                // dikonfigurasi admin, bukan kapasitas yang bertambah setiap order.
                 $stockPreorder = (int) $variant->stock_preorder;
-                if ($stockPreorder <= 0 || $quantity > $stockPreorder) {
+                $preorderLimit = (int) $variant->preorder_limit;
+                $remainingPreorder = max(0, $preorderLimit - $stockPreorder);
+                if ($preorderLimit <= 0 || $quantity > $remainingPreorder) {
                     throw new RuntimeException(
-                        "Kapasitas preorder untuk {$item['product_name']} habis. Silakan pilih produk lain atau tunggu restock."
+                        "Kapasitas preorder {$item['product_name']} tersisa {$remainingPreorder} unit. Kurangi jumlah pesanan atau tunggu restock."
                     );
                 }
 

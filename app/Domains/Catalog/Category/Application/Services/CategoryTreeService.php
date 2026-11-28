@@ -148,7 +148,6 @@ final class CategoryTreeService
                 // Constraint database: hanya level 3 yang boleh menyimpan media.
                 if ($level < self::MAX_LEVEL) {
                     $payload['image_url'] = null;
-                    $payload['icon_url'] = null;
                 }
 
                 $payload['updated_by'] = auth()->id();

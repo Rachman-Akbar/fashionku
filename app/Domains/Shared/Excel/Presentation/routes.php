@@ -9,6 +9,8 @@ Route::middleware(['auth:sanctum', 'active.user', 'verified.email', 'active.role
     ->prefix('excel')
     ->name('excel.')
     ->group(function (): void {
+        // Unduhan file error import memakai token acak, bukan id modul, jadi
+        // diletakkan sebelum route {module} agar tidak tertukar.
         Route::get('{module}/template', [ExcelController::class, 'template'])
             ->where('module', 'product|category|raw-material|customer|stock|sales|finance|user|voucher|promotion')
             ->name('template');
@@ -24,6 +26,10 @@ Route::middleware(['auth:sanctum', 'active.user', 'verified.email', 'active.role
         Route::post('{module}/import', [ExcelController::class, 'import'])
             ->where('module', 'product|category|raw-material|customer|stock|sales|finance|user|voucher|promotion')
             ->name('import');
+
+        Route::get('import-errors/{token}', [ExcelController::class, 'importErrors'])
+            ->where('token', '[A-Za-z0-9]{40}')
+            ->name('import.errors');
 
         Route::post('{module}/bulk-delete', [ExcelController::class, 'bulkDelete'])
             ->where('module', 'product|category|raw-material|customer|stock|sales|finance|user|voucher|promotion')
