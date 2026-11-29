@@ -10,6 +10,7 @@ import { RecordCardGrid } from "@/shared/components/ui/RecordCardGrid";
 import { StatusBadge } from "@/shared/components/feedback/StatusBadge";
 import { InlineActiveSwitch } from "@/shared/components/form/InlineActiveSwitch";
 import { formatPrice } from "@/shared/utils/utils";
+import { toastErrorLocal } from "@/shared/utils/userFeedback";
 import { toTitleCase } from "@/shared/utils/textFormatter";
 import { useListTotalCount } from "@/shared/hooks/useListTotalCount";
 import { VoucherFormDialog } from "@/features/order/voucher/components/VoucherFormDialog";
@@ -111,12 +112,14 @@ export function VoucherManagementPage({ portal, children: wrap }) {
     ),
   };
 
+  // Aktif/nonaktif voucher tidak menampilkan notifikasi saat berhasil agar
+  // tidak menumpuk di antrean notifikasi panel admin. Kegagalan tetap
+  // diberitahukan lewat toast lokal.
   const toggleActive = (row, isActive) => {
     quickUpdateMutation.mutate(
       { id: row.id, values: { ...row, isActive } },
       {
-        onSuccess: () => notifications.push({ type: "success", title: "Voucher", message: `Voucher berhasil ${isActive ? "diaktifkan" : "dinonaktifkan"}.` }),
-        onError: (error) => notifications.push({ type: "error", title: "Voucher", message: getVoucherManagementError(error) }),
+        onError: (error) => toastErrorLocal("Voucher", getVoucherManagementError(error)),
       },
     );
   };

@@ -202,7 +202,6 @@ export const SellerProductTable = memo(function SellerProductTable({
             <div className="h-11 w-11 shrink-0 overflow-hidden bg-slate-100">{product.thumbnail ? <img src={product.thumbnail} alt={product.name} className="h-full w-full object-cover" loading="lazy" /> : null}</div>
             <div className="min-w-0">
               <p className="truncate font-extrabold text-slate-900">{toTitleCase(product.name)}</p>
-              <p className="mt-0.5 truncate text-xs text-slate-500">Kode produk: {product.code || "-"}</p>
               <p className="truncate text-[11px] text-slate-400">SKU: {product.sku || "otomatis"}</p>
             </div>
           </div>

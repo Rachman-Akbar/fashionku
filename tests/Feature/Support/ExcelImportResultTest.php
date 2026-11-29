@@ -116,29 +116,61 @@ class ExcelImportResultTest extends TestCase
         $this->assertSame([], $data['errors']);
     }
 
-    public function test_product_preview_and_import_reject_more_than_three_data_sheets(): void
+    public function test_product_import_reads_only_the_first_sheet_and_ignores_the_rest(): void
     {
         $this->actingAsSeller();
-        $sheetNames = [
-            'template_produk_umum',
-            'template_stok',
-            'template_hpp',
-            'template_impor',
-        ];
-
-        $importResponse = $this->postJson('/api/v1/excel/product/import', [
-            'file' => $this->xlsxWithSheets($sheetNames),
+        DB::table('categories')->insert([
+            'parent_scope_id' => 0,
+            'level' => 1,
+            'name' => 'Kaos',
+            'slug' => 'kaos',
+            'full_slug' => 'kaos',
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
-        $importResponse->assertUnprocessable();
-        $importResponse->assertJsonValidationErrors('file');
-        $this->assertStringContainsString('maksimal 3 sheet data', $importResponse->json('errors.file.0'));
 
-        $previewResponse = $this->postJson('/api/v1/excel/product/import/preview', [
-            'file' => $this->xlsxWithSheets($sheetNames),
+        $headings = ProductTemplateExport::PRODUCT_HEADINGS;
+        $firstRow = array_replace(array_fill_keys($headings, ''), [
+            'nama_produk' => 'Produk Sheet Pertama',
+            'kategori' => 'Kaos',
+            'kode_sku_varian' => 'SKU-SATU',
+            'harga' => 100000,
+            'aktif' => 'ya',
         ]);
-        $previewResponse->assertUnprocessable();
-        $previewResponse->assertJsonValidationErrors('file');
-        $this->assertStringContainsString('maksimal 3 sheet data', $previewResponse->json('errors.file.0'));
+        $secondRow = array_replace(array_fill_keys($headings, ''), [
+            'nama_produk' => 'Produk Sheet Kedua',
+            'kategori' => 'Kaos',
+            'kode_sku_varian' => 'SKU-DUA',
+            'harga' => 200000,
+            'aktif' => 'ya',
+        ]);
+
+        $spreadsheet = new Spreadsheet;
+        $firstSheet = $spreadsheet->getActiveSheet();
+        $firstSheet->setTitle('template_impor');
+        $firstSheet->fromArray([$headings, array_values($firstRow)], null, 'A1');
+        $secondSheet = $spreadsheet->createSheet();
+        $secondSheet->setTitle('template_stok');
+        $secondSheet->fromArray([$headings, array_values($secondRow)], null, 'A1');
+
+        $path = tempnam(sys_get_temp_dir(), 'import-first-sheet-').'.xlsx';
+        (new Xlsx($spreadsheet))->save($path);
+        $file = new UploadedFile($path, 'import.xlsx', null, null, true);
+
+        try {
+            $response = $this->postJson('/api/v1/excel/product/import', [
+                'file' => $file,
+            ]);
+
+            $response->assertOk();
+            $this->assertSame(0, $response->json('data.error_count'));
+
+            // Hanya data dari sheet pertama yang diimpor; sheet kedua diabaikan.
+            $this->assertDatabaseHas('products', ['name' => 'Produk Sheet Pertama']);
+            $this->assertDatabaseMissing('products', ['name' => 'Produk Sheet Kedua']);
+        } finally {
+            @unlink($path);
+        }
     }
 
     public function test_product_import_allows_three_data_sheets_and_ignores_the_guide_sheet(): void
@@ -246,5 +278,101 @@ class ExcelImportResultTest extends TestCase
             'sku' => $singleVariant->sku,
             'price' => 125000,
         ]);
+    }
+
+    public function test_total_rows_counts_rows_not_materials(): void
+    {
+        $this->actingAsSeller();
+        DB::table('categories')->insert([
+            'parent_scope_id' => 0,
+            'level' => 1,
+            'name' => 'Kaos',
+            'slug' => 'kaos',
+            'full_slug' => 'kaos',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        foreach ([['BHN-001', 'Bahan Satu'], ['BHN-002', 'Bahan Dua']] as [$code, $name]) {
+            DB::table('raw_materials')->insert([
+                'code' => $code,
+                'name' => $name,
+                'average_cost' => 10000,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        $headings = ProductTemplateExport::PRODUCT_HEADINGS;
+        $rowWithRecipe = array_replace(array_fill_keys($headings, ''), [
+            'nama_produk' => 'Produk Resep Majemuk',
+            'kategori' => 'Kaos',
+            'kode_sku_varian' => 'SKU-RESEP-01',
+            'harga' => 120000,
+            'aktif' => 'ya',
+            'kode_bahan' => 'BHN-001, BHN-002',
+            'qty_pakai' => '0.25, 0.05',
+        ]);
+        $plainRow = array_replace(array_fill_keys($headings, ''), [
+            'nama_produk' => 'Produk Biasa',
+            'kategori' => 'Kaos',
+            'kode_sku_varian' => 'SKU-BIASA-01',
+            'harga' => 80000,
+            'aktif' => 'ya',
+        ]);
+
+        $response = $this->postJson('/api/v1/excel/product/import', [
+            'file' => $this->xlsx([$headings, array_values($rowWithRecipe), array_values($plainRow)], 'produk'),
+            'import_mode' => 'upsert',
+        ]);
+
+        $response->assertOk();
+        $this->assertSame(0, $response->json('data.error_count'), json_encode($response->json('data.errors')));
+        // 2 baris data = 2, bukan 2 + jumlah bahan.
+        $this->assertSame(2, $response->json('data.success_count'));
+        $this->assertSame(2, $response->json('data.total_rows'));
+    }
+
+    public function test_import_restores_soft_deleted_product_with_same_name(): void
+    {
+        $this->actingAsSeller();
+        DB::table('categories')->insert([
+            'parent_scope_id' => 0,
+            'level' => 1,
+            'name' => 'Kaos',
+            'slug' => 'kaos',
+            'full_slug' => 'kaos',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $productId = (int) DB::table('products')->insertGetId([
+            'name' => 'Kaos Polos Basic Combed 30s',
+            'slug' => 'kaos-polos-basic-combed-30s',
+            'primary_category_id' => DB::table('categories')->where('slug', 'kaos')->value('id'),
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('products')->where('id', $productId)->update(['deleted_at' => now()]);
+
+        $headings = ProductTemplateExport::PRODUCT_HEADINGS;
+        $row = array_replace(array_fill_keys($headings, ''), [
+            'nama_produk' => 'Kaos Polos Basic Combed 30s',
+            'kategori' => 'Kaos',
+            'kode_sku_varian' => 'SKU-RESTORE-01',
+            'harga' => 90000,
+            'aktif' => 'ya',
+        ]);
+
+        $response = $this->postJson('/api/v1/excel/product/import', [
+            'file' => $this->xlsx([$headings, array_values($row)], 'produk'),
+            'import_mode' => 'upsert',
+        ]);
+
+        $response->assertOk();
+        $this->assertSame(0, $response->json('data.error_count'), json_encode($response->json('data.errors')));
+        $this->assertDatabaseHas('products', ['id' => $productId, 'name' => 'Kaos Polos Basic Combed 30s']);
+        $this->assertNull(DB::table('products')->where('id', $productId)->value('deleted_at'));
     }
 }

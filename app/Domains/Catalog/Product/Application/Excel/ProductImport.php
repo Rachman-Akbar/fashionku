@@ -177,11 +177,15 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
 
     public function sheets(): array
     {
-        $sheets = $this->availableSheets();
-        $selectedSheetNames = $this->selectedSheetNames
-            ?? ['template_produk_umum', 'template_stok', 'template_hpp'];
-
-        return array_intersect_key($sheets, array_flip($selectedSheetNames));
+        // Import hanya membaca SATU sheet, yaitu sheet pertama pada workbook,
+        // lalu diparse dengan parser gabungan (27 kolom) yang sama dengan
+        // template impor. Sheet lain (jika ada) diabaikan.
+        //
+        // Kunci numerik 0 dipakai (bukan nama sheet) karena method ini dipanggil
+        // oleh reader SEBELUM event BeforeImport menetapkan spreadsheet. Dengan
+        // key numerik, reader menerjemahkan indeks 0 menjadi nama sheet pertama
+        // pada file, sehingga nama sheet apa pun tetap terbaca.
+        return [0 => new ProductImporSheet($this)];
     }
 
     private function availableSheets(): array
@@ -201,30 +205,11 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
 
     public function selectImportSheets(array $workbookSheetNames): array
     {
-        $workbookSheetNames = array_map(
-            static fn (string $sheetName): string => mb_strtolower($sheetName),
-            $workbookSheetNames,
-        );
-        $selectedSheetNames = array_values(array_filter(
-            array_keys($this->availableSheets()),
-            static fn (string $sheetName): bool => in_array(mb_strtolower($sheetName), $workbookSheetNames, true),
-        ));
+        // Hanya sheet pertama workbook yang dibaca; sheet lainnya diabaikan.
+        $first = (string) ($workbookSheetNames[0] ?? 'template_impor');
+        $this->selectedSheetNames = [$first];
 
-        if (count($selectedSheetNames) > 3) {
-            throw ValidationException::withMessages([
-                'file' => 'Import Produk hanya dapat membaca maksimal 3 sheet data.',
-            ]);
-        }
-
-        if ($selectedSheetNames === []) {
-            throw ValidationException::withMessages([
-                'file' => 'Sheet Produk tidak ditemukan. Gunakan template resmi Produk.',
-            ]);
-        }
-
-        $this->selectedSheetNames = $selectedSheetNames;
-
-        return $selectedSheetNames;
+        return [$first];
     }
 
     public function setWorkbookPath(string $workbookPath): void
@@ -317,16 +302,13 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
             return;
         }
 
-        $titles = [];
-        foreach ($this->spreadsheet->getAllSheets() as $sheet) {
-            $titles[] = $sheet->getTitle();
-        }
-
-        if (array_intersect($titles, array_keys($this->sheets())) !== []) {
+        // Import selalu membaca sheet pertama, jadi tidak ada nama sheet yang
+        // wajib ada. Cukup pastikan workbook memiliki setidaknya satu sheet.
+        if ($this->spreadsheet->getAllSheets() !== []) {
             return;
         }
 
-        $this->recordError(1, 'Sheet "template_impor" atau "template_produk_umum" tidak ditemukan. Unduh template produk lalu isi sheet tersebut, jangan mengganti nama sheet.');
+        $this->recordError(1, 'Sheet tidak ditemukan pada file. Unduh template produk lalu isi sheet pertama.', []);
     }
 
     /**
@@ -692,7 +674,7 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
                 if (count($materialCodes) !== count($quantities)
                     || in_array('', $materialCodes, true)
                     || in_array('', $quantities, true)) {
-                    $this->recordError($item['row'], 'Setiap kode_bahan harus memiliki qty_pakai yang berpasangan dan dipisahkan dengan titik koma (;).', $item['data']);
+                    $this->recordError($item['row'], 'Setiap kode_bahan harus memiliki qty_pakai yang berpasangan dan dipisahkan dengan titik koma (;) atau koma (,).', $item['data']);
 
                     continue;
                 }
@@ -729,7 +711,9 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
                         'materials' => $allMaterials,
                     ]]
                 );
-                $this->importedCount += count($allMaterials);
+                // Jumlah baris dihitung per baris produk/varian (lihat
+                // persistProductRow), BUKAN per bahan. Menambah count bahan di sini
+                // membuat total_rows membengkak (mis. 16 baris jadi 22).
             } catch (Throwable $exception) {
                 foreach ($rows as $row) {
                     $this->recordError($row['row'], $this->friendlyError($exception), $row['data']);
@@ -786,7 +770,7 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
                     if (count($hppCodes) !== count($hppQuantities)
                         || in_array('', $hppCodes, true)
                         || in_array('', $hppQuantities, true)) {
-                        throw new \InvalidArgumentException('Setiap kode_bahan_hpp harus memiliki qty_hpp yang berpasangan dan dipisahkan dengan titik koma (;).');
+                        throw new \InvalidArgumentException('Setiap kode_bahan_hpp harus memiliki qty_hpp yang berpasangan dan dipisahkan dengan titik koma (;) atau koma (,).');
                     }
                     foreach ($hppCodes as $materialIndex => $materialCode) {
                         $materialCode = trim($materialCode);
@@ -954,7 +938,10 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
             : null;
         $product = $variant?->product;
         if (! $product) {
-            $product = ProductModel::query()
+            // Sertakan produk yang sudah di-soft-delete. Nama produk unik di DB
+            // (products_name_unique) tetap dipakai baris terhapus, sehingga tanpa
+            // withTrashed() import akan mencoba membuat baru lalu bentrok.
+            $product = ProductModel::withTrashed()
                 ->whereRaw('LOWER(TRIM(name)) = ?', [Str::lower($name)])
                 ->first();
         }
@@ -962,7 +949,7 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
         $nameKey = Str::lower($name);
         $createdInThisImport = isset($this->createdProductNames[$nameKey]);
 
-        $nameOwner = ProductModel::query()
+        $nameOwner = ProductModel::withTrashed()
             ->whereRaw('LOWER(TRIM(name)) = ?', [$nameKey])
             ->when($product, fn ($query) => $query->where('id', '!=', $product->id))
             ->first();
@@ -998,6 +985,11 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
         }
         if ($this->hasValue($data['aktif'] ?? null) || ! $product) {
             $payload['is_active'] = $this->parseBoolean($data['aktif'] ?? true);
+        }
+
+        // Pulihkan produk yang sebelumnya di-soft-delete agar dapat diperbarui.
+        if ($product && $product->trashed()) {
+            $product->restore();
         }
 
         if ($product) {
@@ -1193,7 +1185,8 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
     {
         $value = trim((string) $value);
 
-        return $value === '' ? [] : array_map('trim', explode(';', $value));
+        // Pisahkan daftar bahan/kuantitas dengan titik koma (;) ATAU koma (,).
+        return $value === '' ? [] : array_map('trim', preg_split('/[;,]/', $value) ?: []);
     }
 
     private function isEmptyRow(array $data): bool
@@ -1451,11 +1444,9 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
         if (! $this->spreadsheet) {
             return;
         }
-        $sheet = $this->spreadsheet->getSheetByName('template_impor')
-            ?? $this->spreadsheet->getSheetByName('template_produk_umum')
-            ?? $this->spreadsheet->getSheetByName('produk')
-            ?? $this->spreadsheet->getSheetByName('template_produk')
-            ?? $this->spreadsheet->getSheet(0);
+        // Import hanya membaca sheet pertama, jadi gambar juga diindeks dari
+        // sheet pertama agar korespondensi baris/gambar tetap konsisten.
+        $sheet = $this->spreadsheet->getSheet(0);
         $this->imageColumnIndex = $this->resolveImageColumnIndex($sheet);
         $map = [];
         $byRow = [];

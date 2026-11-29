@@ -20,7 +20,7 @@ import { useNotificationCenter } from "@/shared/notifications/NotificationCenter
 import { cn } from "@/shared/utils/utils";
 
 export const ADMIN_NAV_ITEMS = [
-  { href: "/admin", label: "Ringkasan", icon: "dashboard", exact: true, hiddenInSidebar: true },
+  { href: "/admin", label: "Dashboard", icon: "dashboard", exact: true, hiddenInSidebar: true },
 
   { href: "/admin/store", label: "Pengaturan Toko", icon: "storefront", group: "Pengaturan Toko", pinTop: true, noChildTabs: true },
 

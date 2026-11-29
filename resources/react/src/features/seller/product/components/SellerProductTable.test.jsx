@@ -50,10 +50,9 @@ describe("SellerProductTable headers", () => {
     expect(product.sku).toBe("KAOS-BASIC-001");
   });
 
-  it("shows product code separately from the variant SKU", () => {
+  it("shows the variant SKU in the product cell", () => {
     renderTable();
 
-    expect(screen.getByText("Kode produk: PRD-1")).toBeTruthy();
     expect(screen.getByText("SKU: KAOS-BASIC-001")).toBeTruthy();
   });
 

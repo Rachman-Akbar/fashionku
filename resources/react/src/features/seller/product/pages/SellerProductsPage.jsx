@@ -105,13 +105,13 @@ export default function SellerProductsPage() {
   );
   const selection = useTableSelection(filteredRows);
 
-  // Toggle aktif langsung berubah (optimistic); kegagalan masuk notifikasi.
+  // Toggle aktif langsung berubah (optimistic); hasilnya berupa toast lokal,
+  // bukan antrean notifikasi.
   const activeToggle = useActiveToggle({
     mutate: (product, isActive) => quickUpdateMutation.mutateAsync({ id: product.id, values: { ...product, isActive } }),
     errorMessage: getSellerProductError,
     activeOf: (product) => Boolean(product?.isActive),
     onSettled: () => productsQuery.refetch(),
-    openDetail: (product) => editor.edit(product),
   });
   const toggleActive = (product, isActive) => activeToggle.toggle(product, isActive);
 

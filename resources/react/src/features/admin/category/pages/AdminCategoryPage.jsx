@@ -205,7 +205,6 @@ export default function AdminCategoryPage() {
     activeOf: (category) => category?.isActive !== false,
     labelOf: (category) => category?.name || `#${category?.id}`,
     onSettled: () => categoriesQuery.refetch(),
-    openDetail: (category) => editor.edit(category),
   });
   // Grup/subkategori terbuka secara default; admin cukup menutupnya bila perlu.
   const [expandedIds, setExpandedIds] = useState(() => new Set());

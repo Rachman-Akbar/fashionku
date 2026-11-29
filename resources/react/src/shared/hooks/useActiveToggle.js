@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { useNotificationCenter } from "@/shared/notifications/NotificationCenterContext";
+import { toastErrorLocal } from "@/shared/utils/userFeedback";
 
 function defaultActiveOf(row) {
   if (row?.isActive !== undefined) return Boolean(row.isActive);
@@ -10,9 +10,10 @@ function defaultActiveOf(row) {
 
 /**
  * Toggle aktif/nonaktif yang langsung berubah di layar (optimistic) walau
- * backend belum selesai. Bila backend gagal, status dikembalikan dan
- * kegagalan dikirim ke notification center dengan tombol "Buka data" agar
- * pengguna bisa langsung memeriksa datanya.
+ * backend belum selesai. Aktif/nonaktif tidak menampilkan notifikasi apa pun
+ * saat berhasil: aksinya sudah jelas terlihat di baris tabel, dan antrean
+ * notifikasi jadi penuh oleh riwayat toggle yang tidak perlu ditindaklanjuti.
+ * Hanya kegagalan yang diberitahukan lewat toast lokal (tidak masuk antrean).
  */
 export function useActiveToggle({
   mutate,
@@ -20,10 +21,8 @@ export function useActiveToggle({
   activeOf = defaultActiveOf,
   labelOf = (row) => row?.name || row?.title || row?.email || `#${row?.id}`,
   onSettled,
-  openDetail,
   enabled = true,
 }) {
-  const notifications = useNotificationCenter();
   const [optimistic, setOptimistic] = useState({});
 
   const isActive = useCallback((row) => {
@@ -42,11 +41,6 @@ export function useActiveToggle({
 
     setOptimistic((prev) => ({ ...prev, [key]: nextActive }));
 
-    const task = notifications.startTask({
-      title: nextActive ? "Aktifkan Data" : "Nonaktifkan Data",
-      message: `Memproses ${label}...`,
-    });
-
     const settle = () => setOptimistic((prev) => {
       const next = { ...prev };
       delete next[key];
@@ -57,26 +51,17 @@ export function useActiveToggle({
       .then(() => mutate(row, nextActive))
       .then(() => {
         settle();
-        task.success(`${label} berhasil ${nextActive ? "diaktifkan" : "dinonaktifkan"}.`);
         onSettled?.(row, nextActive);
       })
       .catch((error) => {
         setOptimistic((prev) => ({ ...prev, [key]: previous }));
         const message = errorMessage?.(error) || "Status aktif gagal diubah.";
-        task.fail(message);
-        notifications.push({
-          type: "error",
-          status: "failed",
-          title: nextActive ? "Gagal Mengaktifkan Data" : "Gagal Menonaktifkan Data",
-          message: `${label}: ${message}`,
-          actionLabel: openDetail ? "Buka data" : "Buka notifikasi",
-          onAction: () => {
-            if (openDetail) openDetail(row);
-            else notifications.openPanel("info");
-          },
-        });
+        toastErrorLocal(
+          nextActive ? "Gagal Mengaktifkan Data" : "Gagal Menonaktifkan Data",
+          `${label}: ${message}`,
+        );
       });
-  }, [enabled, errorMessage, isActive, labelOf, mutate, notifications, onSettled, openDetail]);
+  }, [enabled, errorMessage, isActive, labelOf, mutate, onSettled]);
 
   return { isActive, toggle, pending, optimistic };
 }

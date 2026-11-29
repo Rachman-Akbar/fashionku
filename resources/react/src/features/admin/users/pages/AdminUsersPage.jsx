@@ -260,7 +260,6 @@ export default function AdminUsersPage() {
     activeOf: (user) => user?.status === "Aktif",
     labelOf: (user) => user?.name || user?.email || `#${user?.id}`,
     onSettled: () => usersQuery.refetch(),
-    openDetail: (user) => editor.edit(user),
   });
   const editor = useEntityEditor({ getEditLabel: (row) => row.name || row.email || "Pengguna" });
   useEffect(() => {

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Catalog\Product\Application\Excel;
 
-use App\Domains\Catalog\Category\Application\Services\CategoryTreeService;
+use App\Domains\Catalog\Product\Costing\Infrastructure\Persistence\Models\ProductCostingModel;
 use App\Domains\Catalog\Product\Infrastructure\Persistence\Models\ProductModel;
 use App\Domains\Shared\Excel\Application\Exports\BaseExport;
 use Illuminate\Support\Collection;
@@ -14,6 +14,14 @@ use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
+/**
+ * Export produk dalam SATU sheet dengan susunan kolom yang sama persis seperti
+ * template impor (ProductTemplateExport::PRODUCT_HEADINGS), sehingga file hasil
+ * export dapat langsung diedit lalu diimpor kembali tanpa kehilangan data.
+ *
+ * Kolom mencakup data umum, stok, HPP (biaya & resep tingkat produk), serta
+ * harga jual tiap varian.
+ */
 class ProductExport implements Export, WithMultipleSheets
 {
     public function __construct(protected ?Collection $products = null) {}
@@ -21,18 +29,21 @@ class ProductExport implements Export, WithMultipleSheets
     public function sheets(): array
     {
         $products = $this->products ?? ProductModel::query()
-            ->with(['primaryCategory.parent.parent', 'variants.values.attribute'])
+            ->with([
+                'primaryCategory.parent.parent',
+                'attributeValues.attribute',
+                'variants.values.attribute',
+            ])
             ->orderBy('name')
             ->get();
 
         return [
-            'produk' => new ProductMainExportSheet($products),
-            'bahan_baku' => new ProductMaterialExportSheet($products),
+            'produk' => new ProductSheet($products),
         ];
     }
 }
 
-final class ProductMainExportSheet extends BaseExport implements WithTitle
+final class ProductSheet extends BaseExport implements WithTitle
 {
     public function title(): string
     {
@@ -61,19 +72,46 @@ final class ProductMainExportSheet extends BaseExport implements WithTitle
         }
 
         $rows = collect();
-        $service = app(CategoryTreeService::class);
+
+        $productIds = $this->products->pluck('id')->filter()->values();
+        $variantIds = $this->products->flatMap(fn ($product) => $product->variants->pluck('id'))->filter()->values();
+
+        $costingByProduct = ProductCostingModel::query()
+            ->whereIn('product_id', $productIds)
+            ->get()
+            ->keyBy('product_id');
+
+        $productMaterials = $productIds->isEmpty()
+            ? collect()
+            : DB::table('product_materials as pm')
+                ->join('raw_materials as rm', 'rm.id', '=', 'pm.raw_material_id')
+                ->whereIn('pm.product_id', $productIds)
+                ->select('pm.product_id', 'rm.code as code', 'pm.quantity')
+                ->get()
+                ->groupBy('product_id');
+
+        $variantMaterials = $variantIds->isEmpty()
+            ? collect()
+            : DB::table('product_variant_materials as pvm')
+                ->join('raw_materials as rm', 'rm.id', '=', 'pvm.raw_material_id')
+                ->whereIn('pvm.variant_id', $variantIds)
+                ->select('pvm.variant_id', 'rm.code as code', 'pvm.quantity')
+                ->get()
+                ->groupBy('variant_id');
 
         foreach ($this->products as $product) {
-            $path = $product->primaryCategory
-                ? $service->path($product->primaryCategory)
-                : [];
+            $costing = $costingByProduct->get($product->id);
+
+            [$recipeCodes, $recipeQuantities] = $this->recipeLists($productMaterials->get($product->id, collect()));
+
+            $productAttributes = $this->attributesToString($product->attributeValues ?? collect());
 
             $variants = $product->variants->isNotEmpty() ? $product->variants : collect([null]);
 
             foreach ($variants as $variant) {
-                $attributes = collect($variant?->values ?? [])
-                    ->map(fn ($value): string => Str::lower(trim((string) $value->attribute?->name)).':'.trim((string) $value->value))
-                    ->implode(', ');
+                $variantAttributes = $variant
+                    ? $this->attributesToString($variant->values)
+                    : '';
 
                 $rows->push([
                     // 'thumbnail' = path lokal mentah (dipakai WithDrawings),
@@ -83,12 +121,61 @@ final class ProductMainExportSheet extends BaseExport implements WithTitle
                     'name' => $product->name ?? '',
                     'kategori' => $product->primaryCategory?->name ?? '',
                     'sku' => $variant?->sku ?? '',
-                    'attributes' => $attributes,
+                    'variant_name' => $variant?->name ?? '',
+                    'variant_attributes' => $variantAttributes,
                     'price' => $variant?->price ?? 0,
                     'brand' => $product->brand ?? '',
+                    'unit' => $product->unit ?? '',
                     'description' => $product->description ?? '',
                     'active' => $product->is_active ? 'ya' : 'tidak',
+                    'product_attributes' => $productAttributes,
+                    'stock' => $variant?->stock ?? '',
+                    'po_stock' => $variant?->po_stock ?? '',
+                    'min_stock' => $variant?->min_stock ?? '',
+                    'max_order' => $variant?->max_order_qty ?? '',
+                    'labor' => $costing?->labor_cost ?? '',
+                    'overhead' => $costing?->overhead_cost ?? '',
+                    'other' => $costing?->other_cost ?? '',
+                    'yield' => $costing?->yield_quantity ?? '',
+                    'margin' => $costing?->margin_percent ?? '',
+                    'recipe_codes' => $recipeCodes,
+                    'recipe_quantities' => $recipeQuantities,
                 ]);
+
+                // Resep bahan khusus varian ditulis pada baris terpisah (satu
+                // bahan per baris) mengikuti format template impor.
+                if ($variant) {
+                    foreach ($variantMaterials->get($variant->id, collect()) as $material) {
+                        $rows->push([
+                            'thumbnail' => '',
+                            'image_cell' => '',
+                            'name' => $product->name ?? '',
+                            'kategori' => '',
+                            'sku' => $variant->sku ?? '',
+                            'variant_name' => '',
+                            'variant_attributes' => '',
+                            'price' => '',
+                            'brand' => '',
+                            'unit' => '',
+                            'description' => '',
+                            'active' => '',
+                            'product_attributes' => '',
+                            'stock' => '',
+                            'po_stock' => '',
+                            'min_stock' => '',
+                            'max_order' => '',
+                            'labor' => '',
+                            'overhead' => '',
+                            'other' => '',
+                            'yield' => '',
+                            'margin' => '',
+                            'recipe_codes' => '',
+                            'recipe_quantities' => '',
+                            'variant_material_code' => (string) $material->code,
+                            'variant_material_qty' => (float) $material->quantity,
+                        ]);
+                    }
+                }
             }
         }
 
@@ -113,19 +200,33 @@ final class ProductMainExportSheet extends BaseExport implements WithTitle
         return url('storage/'.ltrim($thumbnail, '/'));
     }
 
+    private function attributesToString(Collection $values): string
+    {
+        return $values
+            ->map(fn ($value): string => Str::lower(trim((string) $value->attribute?->name)).':'.trim((string) $value->value))
+            ->implode(', ');
+    }
+
+    /**
+     * @return array{0: string, 1: string} daftar kode & kuantitas resep tingkat
+     *                                           produk, dipisah titik koma (;).
+     */
+    private function recipeLists(Collection $materials): array
+    {
+        $codes = [];
+        $quantities = [];
+
+        foreach ($materials as $material) {
+            $codes[] = (string) $material->code;
+            $quantities[] = (string) (float) $material->quantity;
+        }
+
+        return [implode('; ', $codes), implode('; ', $quantities)];
+    }
+
     public function headings(): array
     {
-        return [
-            'nama_produk',
-            'gambar',
-            'kategori',
-            'kode_sku_varian',
-            'atribut_varian',
-            'harga',
-            'brand',
-            'deskripsi',
-            'aktif',
-        ];
+        return ProductTemplateExport::PRODUCT_HEADINGS;
     }
 
     public function map($row): array
@@ -135,72 +236,29 @@ final class ProductMainExportSheet extends BaseExport implements WithTitle
             $row['image_cell'],
             $row['kategori'],
             $row['sku'],
-            $row['attributes'],
+            $row['variant_name'],
+            $row['variant_attributes'],
             $row['price'],
             $row['brand'],
+            $row['unit'],
             $row['description'],
             $row['active'],
+            $row['product_attributes'],
+            $row['stock'],
+            $row['po_stock'],
+            $row['min_stock'],
+            $row['max_order'],
+            $row['labor'],
+            $row['overhead'],
+            $row['other'],
+            $row['yield'],
+            $row['margin'],
+            'tidak',
+            'tidak',
+            $row['recipe_codes'],
+            $row['recipe_quantities'],
+            $row['variant_material_code'] ?? '',
+            $row['variant_material_qty'] ?? '',
         ];
-    }
-}
-
-final class ProductMaterialExportSheet extends BaseExport implements WithTitle
-{
-    public function title(): string
-    {
-        return 'bahan_baku';
-    }
-
-    public function __construct(private Collection $products) {}
-
-    private ?Collection $cachedRows = null;
-
-    public function collection(): Collection
-    {
-        if ($this->cachedRows !== null) {
-            return $this->cachedRows;
-        }
-
-        $rows = collect();
-        $productIds = $this->products->pluck('id')->filter()->values();
-
-        // Tabel `product_variant_materials` tidak ada di skema; bahan baku
-        // disimpan di `product_materials` (per produk). SKU varian diambil
-        // dari varian default produk.
-        if ($productIds->isEmpty()) {
-            return $rows;
-        }
-
-        $materials = DB::table('product_materials')
-            ->join('raw_materials', 'raw_materials.id', '=', 'product_materials.raw_material_id')
-            ->join('product_variants', 'product_variants.product_id', '=', 'product_materials.product_id')
-            ->whereIn('product_materials.product_id', $productIds)
-            ->where('product_variants.is_default', true)
-            ->select(
-                'product_variants.sku as variant_sku',
-                'raw_materials.code as material_code',
-                'product_materials.quantity'
-            )
-            ->get();
-
-        foreach ($materials as $material) {
-            $rows->push([
-                'sku' => $material->variant_sku,
-                'material' => $material->material_code,
-                'quantity' => (float) $material->quantity,
-            ]);
-        }
-
-        return $this->cachedRows = $rows;
-    }
-
-    public function headings(): array
-    {
-        return ['kode_sku_varian', 'kode_bahan', 'qty_pakai'];
-    }
-
-    public function map($row): array
-    {
-        return [$row['sku'], $row['material'], $row['quantity']];
     }
 }

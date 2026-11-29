@@ -94,14 +94,14 @@ export default function SellerPromotionPage() {
     ),
   };
 
-  // Toggle aktif langsung berubah (optimistic); kegagalan masuk notifikasi.
+  // Toggle aktif langsung berubah (optimistic); hasilnya berupa toast lokal,
+  // bukan antrean notifikasi.
   const activeToggle = useActiveToggle({
     mutate: (row, isActive) => quickUpdateMutation.mutateAsync({ id: row.id, values: { ...row, isActive } }),
     errorMessage: getPromotionError,
     activeOf: (row) => Boolean(row?.isActive),
     labelOf: (row) => row?.name || `#${row?.id}`,
     onSettled: () => promotionsQuery.refetch(),
-    openDetail: (row) => editor.edit(row),
   });
   const toggleActive = (row, isActive) => activeToggle.toggle(row, isActive);
 

@@ -16,7 +16,7 @@ import PageTransitionLoader from "@/shared/layout/PageTransitionLoader";
 import { cn } from "@/shared/utils/utils";
 
 export const SELLER_NAV_ITEMS = [
-  { href: "/seller", label: "Ringkasan", icon: "dashboard", exact: true, hiddenInSidebar: true },
+  { href: "/seller", label: "Dashboard", icon: "dashboard", exact: true, hiddenInSidebar: true },
   { href: "/seller/products", label: "Produk", icon: "inventory_2", group: "Katalog" },
   { href: "/seller/stock", label: "Stok", icon: "warehouse", group: "Katalog" },
   { href: "/seller/hpp-report", label: "Laporan HPP", icon: "trending_up", group: "Katalog" },

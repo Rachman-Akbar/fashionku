@@ -346,17 +346,19 @@ class ProductImportRecipeTest extends TestCase
             $data['kode_sku_varian'] = 'SKU-IMAGE';
             $galleryData = [...$data, 'kode_sku_varian' => 'SKU-IMAGE-2'];
             $spreadsheet = new Spreadsheet;
-            $legacySheet = $spreadsheet->getActiveSheet();
-            $legacySheet->setTitle('template_produk_umum');
-            $legacySheet->fromArray([ProductTemplateExport::PRODUCT_UMUM_HEADINGS], null, 'A1');
-
-            $sheet = $spreadsheet->createSheet();
+            // Import hanya membaca sheet pertama, jadi sheet data (template_impor)
+            // harus menjadi sheet pertama pada workbook.
+            $sheet = $spreadsheet->getActiveSheet();
             $sheet->setTitle('template_impor');
             $sheet->fromArray([
                 ProductTemplateExport::PRODUCT_HEADINGS,
                 array_values($data),
                 array_values($galleryData),
             ], null, 'A1');
+
+            $legacySheet = $spreadsheet->createSheet();
+            $legacySheet->setTitle('template_produk_umum');
+            $legacySheet->fromArray([ProductTemplateExport::PRODUCT_UMUM_HEADINGS], null, 'A1');
 
             $drawing = new Drawing;
             $drawing->setName('Gambar Produk');

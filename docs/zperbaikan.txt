@@ -149,6 +149,13 @@ Category
         atur agar search dropwown bisa menampilkan data yang sudah ada dan bisa menambahkan data baru jika tidak ada.
     4.  Fitur plotting atur agar lebih smooth seperti memindahkan folder keluar conatiner, dll. Jadi tidak harus menekan icon untuk mengubah urutan beserta levelnya
 
+Bahan Baku
+    1.  Perbaiki agar bisa melakukan import dan ekspor excel bahan baku
+    2.  Terapkan agar bisa import gambar saat melakukan pembuatan bahan baku
+
+Atur agar tab stok pada halaman upsert product maupun bahan baku menampikan riwayat pergerakan stok. Jika ditekan maka redirect ke halaman stok detail yang sesuai
+
+
 Penjualan
     1.  Tambahkan mode view kanban board untuk memudahkan pengubahan status order
     2.  Perbaiki agar bisa melakukan import dan ekspor excel penjualan
@@ -164,6 +171,7 @@ Stok
     1.  Perbaiki agar bisa melakukan import dan ekspor excel stok
     2.  Terapkan agar bisa import gambar saat melakukan stock dan restock
     3.  Atur agar bisa mengubah biaya bahan baku ataupun product saat melakukan stock opname
+    4.  Atur agar stok dibungkus seperti dropdown bisa dengan product/bahan baku atau tidak perlu dibungkus sesuai user maunya yang mana 
 
 Voucher
     1.  Perbaiki agar bisa melakukan import dan ekspor excel voucher

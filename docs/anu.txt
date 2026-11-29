@@ -1,3 +1,9 @@
+kode_bahan_hpp	qty_hpp	: umum
+kode_bahan	qty_pakai   : bahan khusus Product
+
+Acuan pengelompokkan menggunakan nama product
+    SKU Product utama sebagai acuan import 
+
 pengen nambah fitur target dan BEP 
 
 Laporan (read only)
