@@ -225,6 +225,9 @@ final class ExcelController extends Controller
 
         if ($import instanceof ProductImport) {
             $import->selectImportSheets($this->getWorkbookSheetNames($file->getRealPath()));
+        }
+        if (method_exists($import, 'setWorkbookPath')) {
+            // Diperlukan agar gambar tersemat / gambar dalam sel WPS terbaca.
             $import->setWorkbookPath($file->getRealPath());
         }
 

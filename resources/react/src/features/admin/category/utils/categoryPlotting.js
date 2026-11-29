@@ -114,6 +114,116 @@ export function flattenCategoryPlot(rows) {
   return flattened;
 }
 
+/**
+ * Rencanakan drop bebas seperti memindahkan folder pada file manager:
+ *  - `afterId` = baris terakhir yang berada di atas garis drop (null = paling atas)
+ *  - `depth`   = kedalaman hasil geser horizontal (0 = level 1)
+ *
+ * Kedalaman otomatis dirapikan (clamp) ke nilai yang valid di posisi tersebut
+ * supaya drop tidak pernah ditolak hanya karena kurang satu tingkat. Yang
+ * tetap ditolak hanya drop ke dalam turunannya sendiri.
+ *
+ * Mengembalikan `{ ok, updates, moved, level, parentId, afterId, depth }`
+ * dengan `depth` hasil akhir setelah dirapikan (dipakai untuk indikator).
+ */
+export function planCategoryFreeDrop(rows, { dragId, afterId = null, depth = 0 }) {
+  const drag = dragId === null || dragId === undefined ? "" : String(dragId);
+  if (!drag) return { ...fail("Pilih kategori yang ingin dipindahkan."), depth: 0 };
+
+  const after = afterId === null || afterId === undefined ? null : String(afterId);
+  const { byId, childrenByParent } = buildCategoryIndex(rows);
+  const dragged = byId.get(drag);
+  if (!dragged) return { ...fail("Kategori yang dipindahkan tidak ditemukan."), depth: 0 };
+  if (after && after === drag) return { ...fail("Kategori tidak bisa dipindahkan ke dirinya sendiri."), depth: 0 };
+
+  // Turunan yang ikut berpindah tidak boleh dijadikan acuan posisi.
+  const isInsideDragged = (id) => String(id) === drag || isDescendantOf(childrenByParent, drag, id);
+
+  if (after && isInsideDragged(after)) {
+    return { ...fail("Kategori tujuan masih turunan dari kategori yang dipindahkan."), depth: 0 };
+  }
+
+  const flat = flattenCategoryPlot(rows).filter((item) => !isInsideDragged(item.category.id));
+  const insertAt = after ? flat.findIndex((item) => String(item.category.id) === after) + 1 : 0;
+  if (insertAt < 0) return { ...fail("Kategori tujuan tidak ditemukan."), depth: 0 };
+
+  // Batas kedalaman di titik drop: tidak boleh lebih dari satu tingkat di
+  // bawah baris sebelumnya, dan seluruh subtree harus tetap muat.
+  const previous = insertAt > 0 ? flat[insertAt - 1] : null;
+  const maxDepth = Math.min(previous ? previous.depth + 1 : 0, MAX_CATEGORY_LEVEL - 1);
+  let resolvedDepth = Math.max(0, Math.min(Math.round(Number(depth) || 0), maxDepth));
+
+  // Turunkan lagi bila subtree terlalu dalam untuk level tersebut.
+  const height = subtreeHeight(childrenByParent, drag);
+  while (resolvedDepth > 0 && resolvedDepth + height > MAX_CATEGORY_LEVEL) {
+    resolvedDepth -= 1;
+  }
+
+  // Induk = baris terdekat di atas titik drop yang kedalamannya satu tingkat
+  // lebih tinggi. Kalau tidak ada, jadikan level 1.
+  let parentId = null;
+  if (resolvedDepth > 0) {
+    for (let index = insertAt - 1; index >= 0; index -= 1) {
+      if (flat[index].depth === resolvedDepth - 1) {
+        parentId = String(flat[index].category.id);
+        break;
+      }
+      if (flat[index].depth < resolvedDepth - 1) break;
+    }
+    if (parentId === null) resolvedDepth = 0;
+  }
+
+  const siblings = (childrenByParent.get(parentId) || []).filter((row) => !isInsideDragged(row.id));
+
+  // Posisi di antara saudara: sesudah saudara terakhir yang muncul sebelum
+  // titik drop.
+  let insertIndex = siblings.length;
+  if (after) {
+    for (let index = insertAt - 1; index >= 0; index -= 1) {
+      const siblingIndex = siblings.findIndex((row) => String(row.id) === String(flat[index].category.id));
+      if (siblingIndex >= 0) {
+        insertIndex = siblingIndex + 1;
+        break;
+      }
+    }
+  }
+  if (after === null) insertIndex = 0;
+
+  const ordered = [...siblings.slice(0, insertIndex), dragged, ...siblings.slice(insertIndex)];
+  const updates = [];
+  const currentParentId = normalizeParentId(dragged.parentId);
+
+  ordered.forEach((row, index) => {
+    const sortOrder = (index + 1) * CATEGORY_SORT_STEP;
+    const isDragged = String(row.id) === drag;
+    const parentChanged = isDragged && parentId !== currentParentId;
+
+    if (parentChanged || sortOrder !== sortOrderOf(row)) {
+      updates.push({ id: row.id, parentId, sortOrder });
+    }
+  });
+
+  if (!updates.length) {
+    return { ...fail("Posisi tidak berubah."), depth: resolvedDepth, level: resolvedDepth + 1, parentId, afterId: after };
+  }
+
+  return {
+    ok: true,
+    reason: "",
+    updates,
+    moved: { id: dragged.id, parentId, sortOrder: ordered.length * CATEGORY_SORT_STEP, level: resolvedDepth + 1 },
+    level: resolvedDepth + 1,
+    depth: resolvedDepth,
+    parentId,
+    afterId: after,
+  };
+}
+
+/** Cek apakah hasil drop hanya mengubah kedalaman, tanpa memindah urutan saudara. */
+export function describeCategoryDrop(depth) {
+  return `Level ${Math.max(1, Math.round(Number(depth) || 0) + 1)}`;
+}
+
 function fail(reason) {
   return { ok: false, reason, updates: [] };
 }
@@ -262,4 +372,46 @@ export function planCategoryOutdent(rows, id) {
   if (!parent) return fail("Kategori ini sudah berada di level 1.");
 
   return planCategoryMove(rows, { dragId: key, targetId: parent.id, position: "after" });
+}
+
+/**
+ * Lepas ke area "kategori utama": jadikan baris berlevel 1 dan tempatkan di
+ * urutan paling akhir. Dipakai drop zone di bawah papan plotting supaya
+ * kategori bisa dikeluarkan dari container induknya tanpa memakai ikon.
+ */
+export function planCategoryRootDrop(rows, dragId) {
+  const drag = dragId === null || dragId === undefined ? "" : String(dragId);
+  if (!drag) return fail("Pilih kategori yang ingin dipindahkan.");
+
+  const { byId, childrenByParent } = buildCategoryIndex(rows);
+  const dragged = byId.get(drag);
+  if (!dragged) return fail("Kategori yang dipindahkan tidak ditemukan.");
+
+  const currentParentId = normalizeParentId(dragged.parentId);
+  const hasParent = Boolean(currentParentId && byId.has(currentParentId));
+  const roots = childrenByParent.get(null) || [];
+  if (!hasParent && roots.length && String(roots[roots.length - 1].id) === drag) {
+    return fail("Kategori ini sudah berada di level 1 pada urutan paling akhir.");
+  }
+
+  const siblings = roots.filter((row) => String(row.id) !== drag);
+  const ordered = [...siblings, dragged];
+  const updates = [];
+
+  ordered.forEach((row, index) => {
+    const sortOrder = (index + 1) * CATEGORY_SORT_STEP;
+    const isDragged = String(row.id) === drag;
+    if ((isDragged && hasParent) || sortOrder !== sortOrderOf(row)) {
+      updates.push({ id: row.id, parentId: null, sortOrder });
+    }
+  });
+
+  if (!updates.length) return fail("Posisi tidak berubah.");
+
+  return {
+    ok: true,
+    reason: "",
+    updates,
+    moved: { id: dragged.id, parentId: null, sortOrder: ordered.length * CATEGORY_SORT_STEP, level: 1 },
+  };
 }

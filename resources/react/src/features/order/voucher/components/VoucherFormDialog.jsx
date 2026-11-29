@@ -5,6 +5,7 @@ import { CrudDialog, FormActionDock, FormEditorFooter, FormEditorLayout } from "
 import { InlineActiveSwitch } from "@/shared/components/form/InlineActiveSwitch";
 import { FormField, inputClassName } from "@/shared/components/form/FormField";
 import { FormattedNumberInput } from "@/shared/components/form/FormattedNumberInput";
+import { QuantityInput } from "@/shared/components/form/QuantityInput";
 import { SearchableSelect } from "@/shared/components/form/SearchableSelect";
 import { minimumNumber, required, validateFields } from "@/core/utils/formValidation";
 import { toDateTimeLocal } from "@/core/utils/dateTime";
@@ -356,13 +357,13 @@ export function VoucherFormDialog({ open, entity, portal, onClose, onSaved, onDe
             <FormattedNumberInput min="0" value={values.minSpend} onChange={(value) => setField("minSpend", value)} className={inputClassName} />
           </FormField>
           <FormField label="Jumlah item minimal" hint="Total kuantitas item yang harus dibeli (kosongkan jika tanpa syarat).">
-            <FormattedNumberInput min="0" value={values.minItems} onChange={(value) => setField("minItems", value)} className={inputClassName} />
+            <QuantityInput min="0" value={values.minItems} onChange={(value) => setField("minItems", value)} className={inputClassName} ariaLabel="Jumlah item minimal" />
           </FormField>
           <FormField label="Item produk berbeda" hint="Minimal jumlah produk berbeda dalam transaksi (mis. 2 = wajib 2 barang berbeda).">
-            <FormattedNumberInput min="0" value={values.minDistinctProducts} onChange={(value) => setField("minDistinctProducts", value)} className={inputClassName} />
+            <QuantityInput min="0" value={values.minDistinctProducts} onChange={(value) => setField("minDistinctProducts", value)} className={inputClassName} ariaLabel="Item produk berbeda" />
           </FormField>
           <FormField label="Min. pcs produk yang sama" hint="Wajib membeli minimal N pcs dari satu produk yang sama (mis. 3 = 3 pcs produk yang sama). Kosongkan jika tanpa syarat.">
-            <FormattedNumberInput min="0" value={values.minSameProductQty} onChange={(value) => setField("minSameProductQty", value)} className={inputClassName} />
+            <QuantityInput min="0" value={values.minSameProductQty} onChange={(value) => setField("minSameProductQty", value)} className={inputClassName} ariaLabel="Minimal pcs produk yang sama" />
           </FormField>
           <FormField label="Syarat & ketentuan" hint="Ketentuan tambahan yang ditampilkan ke pembeli.">
             <textarea value={values.terms} onChange={(event) => setField("terms", event.target.value)} rows={2} className={inputClassName} />
@@ -377,10 +378,10 @@ export function VoucherFormDialog({ open, entity, portal, onClose, onSaved, onDe
             <input type="datetime-local" value={values.endsAt} onChange={(event) => setField("endsAt", event.target.value)} className={inputClassName} />
           </FormField>
           <FormField label="Batas penggunaan">
-            <FormattedNumberInput min="0" value={values.usageLimit} onChange={(value) => setField("usageLimit", value)} className={inputClassName} />
+            <QuantityInput min="0" value={values.usageLimit} onChange={(value) => setField("usageLimit", value)} className={inputClassName} ariaLabel="Batas penggunaan" />
           </FormField>
           <FormField label="Maks. pemakaian per user" hint="0 atau kosong = tanpa batas per akun.">
-            <FormattedNumberInput min="0" value={values.usageLimitPerUser} onChange={(value) => setField("usageLimitPerUser", value)} className={inputClassName} />
+            <QuantityInput min="0" value={values.usageLimitPerUser} onChange={(value) => setField("usageLimitPerUser", value)} className={inputClassName} ariaLabel="Maksimal pemakaian per pengguna" />
           </FormField>
           <FormField label="Berlaku untuk produk (opsional)" hint="Kosongkan = semua produk." className="md:col-span-2">
             <ProductMultiSelect

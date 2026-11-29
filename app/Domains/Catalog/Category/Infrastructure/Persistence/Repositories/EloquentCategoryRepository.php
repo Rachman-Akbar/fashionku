@@ -279,15 +279,21 @@ final class EloquentCategoryRepository implements CategoryRepositoryInterface
         );
     }
 
+    private const CACHE_KEY_MENU_ACTIVE = 'catalog_categories_menu_rows_active_v6';
+
+    private const CACHE_KEY_TREE_MANAGE = 'catalog_categories_tree_rows_manage_v6';
+
+    private const CACHE_KEY_TREE_ACTIVE = 'catalog_categories_tree_rows_active_v6';
+
     private function categoryRowsCacheKey(bool $menuOnly, bool $includeInactive): string
     {
         if ($menuOnly) {
-            return 'catalog_categories_menu_rows_active_v5';
+            return self::CACHE_KEY_MENU_ACTIVE;
         }
 
         return $includeInactive
-            ? 'catalog_categories_tree_rows_manage_v5'
-            : 'catalog_categories_tree_rows_active_v5';
+            ? self::CACHE_KEY_TREE_MANAGE
+            : self::CACHE_KEY_TREE_ACTIVE;
     }
 
     /**
@@ -372,8 +378,18 @@ final class EloquentCategoryRepository implements CategoryRepositoryInterface
 
     private function clearCache(): void
     {
-        Cache::forget('catalog_categories_tree_rows_manage_v4');
-        Cache::forget('catalog_categories_tree_rows_active_v4');
-        Cache::forget('catalog_categories_menu_rows_active_v4');
+        // Harus memakai konstanta yang sama dengan categoryRowsCacheKey(), kalau
+        // tidak, cache tree tidak pernah dibuang dan kategori baru/ubahan tidak
+        // muncul di daftar (dan pencarian/filter memakai data lama).
+        Cache::forget(self::CACHE_KEY_TREE_MANAGE);
+        Cache::forget(self::CACHE_KEY_TREE_ACTIVE);
+        Cache::forget(self::CACHE_KEY_MENU_ACTIVE);
+
+        // Bersihkan juga kunci versi lama agar tidak menyisakan data basi.
+        foreach (['v4', 'v5'] as $legacy) {
+            Cache::forget("catalog_categories_tree_rows_manage_{$legacy}");
+            Cache::forget("catalog_categories_tree_rows_active_{$legacy}");
+            Cache::forget("catalog_categories_menu_rows_active_{$legacy}");
+        }
     }
 }

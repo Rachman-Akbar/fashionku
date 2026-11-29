@@ -107,7 +107,7 @@ export function DataGrid({ columns, rows, emptyText = "Data belum tersedia.", on
       getHeaderProps={layout.getHeaderProps}
       sort={{ by: sortBy, direction: sortDirection, set: setSort, reset: resetSort }}
       filter={{ config: filterConfig, values: columnFilters, setValue: setColumnFilter, resetAll }}
-      resize={{ onStart: layout.startResize, onReset: layout.resetWidth, dragKey: layout.dragKey, dropKey: layout.dropKey }}
+      resize={{ onStart: layout.startResize, onReset: layout.resetWidth, dragKeys: layout.dragKeys, dropKey: layout.dropKey }}
       selection={selectionEnabled ? { enabled: true, allSelected, onToggleAll } : null}
       actionsKey={HEADER_ACTIONS_KEY}
       actionsLabel={headerActionsLabel}
@@ -204,7 +204,7 @@ export function DataGrid({ columns, rows, emptyText = "Data belum tersedia.", on
                     }
                     const content = column.render ? column.render(row) : formatTableValue(resolveTableValue(row, column.key));
                     return (
-                      <td key={column.key} className={cn("overflow-hidden px-4 py-2.5 align-middle text-slate-700", column.align === "right" && "text-right", column.align === "center" && "text-center")}>
+                      <td key={column.key} className={cn("overflow-hidden px-4 py-3 align-middle text-slate-700", column.align === "right" && "text-right", column.align === "center" && "text-center")}>
                         <div className={cn("truncate", inactive && "opacity-50 saturate-50")}>{content}</div>
                       </td>
                     );

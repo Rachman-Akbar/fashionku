@@ -31,11 +31,13 @@ export const ADMIN_NAV_ITEMS = [
 
   { href: "/admin/orders", label: "Penjualan", icon: "receipt_long", group: "Operasional" },
   { href: "/admin/stock", label: "Stock", icon: "warehouse", group: "Operasional" },
-  { href: "/admin/hpp-report", label: "Laporan HPP", icon: "trending_up", group: "Operasional" },
   { href: "/admin/cashflow", label: "Keuangan", icon: "account_balance_wallet", group: "Operasional" },
 
   { href: "/admin/vouchers", label: "Voucher", icon: "confirmation_number", group: "Operasional" },
   { href: "/admin/promotions", label: "Promosi", icon: "campaign", group: "Operasional" },
+
+  { href: "/admin/hpp-report", label: "Laporan HPP", icon: "trending_up", group: "Laporan" },
+  { href: "/admin/reviews", label: "Review", icon: "rate_review", group: "Laporan" },
 
   { href: "/admin/users", label: "Manajemen User", icon: "manage_accounts", group: "Manajemen User" },
 

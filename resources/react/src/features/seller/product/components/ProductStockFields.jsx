@@ -1,4 +1,5 @@
 import { memo, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import { FormField, inputClassName } from "@/shared/components/form/FormField";
 import { QuantityInput } from "@/shared/components/form/QuantityInput";
 import { toTitleCase } from "@/shared/utils/textFormatter";
@@ -42,6 +43,16 @@ export const ProductStockFields = memo(function ProductStockFields({
   movementsLoading = false,
   productId = null,
 }) {
+  const navigate = useNavigate();
+  const goToStockDetail = (row) => {
+    // Jika pergerakan terkait penjualan/order, buka halaman detail order
+    if (row.reference_type === "order" || row.reference_type === "sale" || row.reference_type === "penjualan") {
+      navigate(`/orders/${row.reference_number || ""}`);
+      return;
+    }
+    // Jika terkait stok, buka halaman stok
+    navigate(`/seller/stock`);
+  };
   const totals = useMemo(() => mode === "variant"
     ? variants.reduce((total, variant) => ({ stock: total.stock + Number(variant.stock || 0) }), { stock: 0 })
     : { stock: Number(stock || 0) }, [mode, stock, variants]);
@@ -166,17 +177,12 @@ export const ProductStockFields = memo(function ProductStockFields({
 
       {productId ? (
         <section className="rounded-[10px] border border-slate-200 bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2">
-            <div className="flex items-center gap-[5px]">
-              <span className="material-symbols-outlined text-slate-400 text-[18px]">history</span>
-              <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">Riwayat Pergerakan Stok</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2">
+              <div className="flex items-center gap-[5px]">
+                <span className="material-symbols-outlined text-slate-400 text-[18px]">history</span>
+                <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">Riwayat Pergerakan Stok</h2>
+              </div>
             </div>
-            {onOpenStock ? (
-              <button type="button" onClick={() => onOpenStock?.({ name: "produk" })} className="text-xs font-bold text-emerald-700 hover:text-emerald-800">
-                Buka Stock / Restock
-              </button>
-            ) : null}
-          </div>
 
           {movementsLoading ? (
             <p className="px-4 py-3 text-sm text-slate-500">Memuat riwayat stok...</p>
@@ -195,11 +201,11 @@ export const ProductStockFields = memo(function ProductStockFields({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
-                  {movements.map((row) => {
-                    const delta = Number(row.quantity_delta || 0);
+                    {movements.map((row) => {
+                      const delta = Number(row.quantity_delta || 0);
 
-                    return (
-                      <tr key={row.id} className="hover:bg-slate-50/60">
+                      return (
+                        <tr key={row.id} onClick={() => goToStockDetail(row)} className="cursor-pointer hover:bg-slate-50/60">
                         <td className="whitespace-nowrap px-3 py-2 text-xs text-slate-600">{formatDateTime(row.occurred_at)}</td>
                         <td className="px-3 py-2 text-xs font-bold text-slate-700">{MOVEMENT_LABELS[row.type] || toTitleCase(row.type || "-")}</td>
                         <td className="px-3 py-2 text-xs text-slate-600">

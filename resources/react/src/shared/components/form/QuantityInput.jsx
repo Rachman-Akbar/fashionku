@@ -16,27 +16,24 @@ function clampValue(value, min, max) {
   return next;
 }
 
-function roundToStep(value, step, decimal) {
-  const base = step !== undefined && step !== null && step !== "" ? Number(step) : decimal ? 0.0001 : 1;
-  const safeStep = Number.isFinite(base) && base > 0 ? base : 1;
-  const decimals = decimal ? (String(safeStep).split(".")[1] || "").length : 0;
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
+// Hindari sisa floating point (mis. 0.1 + 1 = 1.1000000000000001).
+function roundResult(value) {
+  return Math.round(value * 10000) / 10000;
 }
 
 /**
- * Input jumlah/kuantitas yang bisa diketik manual maupun ditambah/dikurangi
- * lewat tombol −/+. `onChange` menerima string angka bersih (tanpa pemisah
- * ribuan) sehingga kompatibel dengan FormattedNumberInput dan alur data yang
- * sudah ada. Nilai selalu dijepit ke rentang [min, max].
+ * Input jumlah/kuantitas yang bisa diketik manual, termasuk bilangan desimal,
+ * dan diubah lewat tombol −/+ (kiri mengurangi, kanan menambah). Setiap klik
+ * tombol selalu menambah atau mengurangi tepat 1. `onChange` menerima string
+ * angka bersih (tanpa pemisah ribuan) sehingga kompatibel dengan
+ * FormattedNumberInput dan alur data yang sudah ada. Nilai selalu dijepit ke
+ * rentang [min, max].
  */
 export const QuantityInput = memo(
   forwardRef(function QuantityInput(
     {
       value,
       onChange,
-      decimal = false,
-      step,
       min,
       max,
       className,
@@ -48,18 +45,14 @@ export const QuantityInput = memo(
     },
     ref,
   ) {
-    const numericStep = step !== undefined && step !== null && step !== "" ? Number(step) : decimal ? 0.0001 : 1;
-    const safeStep = Number.isFinite(numericStep) && numericStep > 0 ? numericStep : 1;
-
     const commit = (raw) => {
-      const next = clampValue(raw, min, max);
-      onChange?.(String(next));
+      const next = clampValue(toNumber(raw), min, max);
+      onChange?.(String(roundResult(next)));
     };
 
     const handleStep = (direction) => {
       if (disabled) return;
-      const next = roundToStep(toNumber(value) + direction * safeStep, safeStep, decimal);
-      commit(next);
+      commit(toNumber(value) + direction);
     };
 
     const atMin = min !== undefined && min !== null && min !== "" && toNumber(value) <= Number(min);
@@ -84,8 +77,7 @@ export const QuantityInput = memo(
         </button>
         <FormattedNumberInput
           ref={ref}
-          decimal={decimal}
-          step={step}
+          decimal
           min={min}
           max={max}
           value={value}

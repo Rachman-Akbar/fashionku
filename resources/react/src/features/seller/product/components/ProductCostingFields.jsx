@@ -112,8 +112,6 @@ function MaterialRow({ value, options, quantity, material, onSelect, onQuantityC
 
       <div className="mt-1.5 flex items-center gap-1.5 sm:mt-0 sm:contents">
         <QuantityInput
-          decimal
-          step="0.0001"
           min="0.0001"
           value={quantity}
           onChange={onQuantityChange}
@@ -627,8 +625,6 @@ export const ProductCostingFields = forwardRef(function ProductCostingFields({ p
         <div className="mt-2.5 grid grid-cols-2 gap-2 lg:grid-cols-4">
           <CompactField label={unitLabel ? `Hasil / produksi (${unitLabel})` : "Hasil / produksi"}>
             <QuantityInput
-              decimal
-              step="0.0001"
               min="0.0001"
               value={activeForm.yield_quantity}
               onChange={(nextValue) => updateForm((current) => ({ ...current, yield_quantity: nextValue }))}

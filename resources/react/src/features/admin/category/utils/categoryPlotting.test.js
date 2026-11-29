@@ -95,3 +95,51 @@ describe("categoryPlotting", () => {
     expect(index.childrenByParent.get(null).map((item) => item.id)).toEqual([9]);
   });
 });
+
+describe("plotting drop zone", () => {
+  it("memindahkan kategori ke level 1 pada urutan terakhir", async () => {
+    const { planCategoryRootDrop } = await import("./categoryPlotting");
+    const plan = planCategoryRootDrop(rows, 5);
+    expect(plan.ok).toBe(true);
+    expect(plan.moved).toMatchObject({ id: 5, parentId: null, level: 1 });
+    expect(plan.updates).toContainEqual({ id: 5, parentId: null, sortOrder: 30 });
+  });
+
+  it("menolak bila baris sudah level 1 paling akhir", async () => {
+    const { planCategoryRootDrop } = await import("./categoryPlotting");
+    const plan = planCategoryRootDrop(rows, 2);
+    expect(plan.ok).toBe(false);
+  });
+});
+
+describe("free drop (geser + level sekaligus)", () => {
+  it("memindahkan kategori ke induk lain sekaligus mengubah urutan", async () => {
+    const { planCategoryFreeDrop } = await import("./categoryPlotting");
+    const plan = planCategoryFreeDrop(rows, { dragId: 6, afterId: 4, depth: 1 });
+    expect(plan.ok).toBe(true);
+    expect(plan.level).toBe(2);
+    expect(plan.updates).toEqual([{ id: 6, parentId: "1", sortOrder: 30 }]);
+  });
+
+  it("menjadi level 1 saat dilepas paling atas", async () => {
+    const { planCategoryFreeDrop } = await import("./categoryPlotting");
+    const plan = planCategoryFreeDrop(rows, { dragId: 4, afterId: null, depth: 5 });
+    expect(plan.ok).toBe(true);
+    expect(plan.depth).toBe(0);
+    expect(plan.updates).toContainEqual({ id: 4, parentId: null, sortOrder: 10 });
+  });
+
+  it("tidak membatasi drop ke turunan sendiri", async () => {
+    const { planCategoryFreeDrop } = await import("./categoryPlotting");
+    const plan = planCategoryFreeDrop(rows, { dragId: 1, afterId: 5, depth: 0 });
+    expect(plan.ok).toBe(false);
+    expect(plan.reason).toMatch(/turunan/i);
+  });
+
+  it("merapikan kedalaman yang melebihi batas level", async () => {
+    const { planCategoryFreeDrop } = await import("./categoryPlotting");
+    const plan = planCategoryFreeDrop(rows, { dragId: 2, afterId: null, depth: 2 });
+    expect(plan.ok).toBe(true);
+    expect(plan.depth).toBe(0);
+  });
+});

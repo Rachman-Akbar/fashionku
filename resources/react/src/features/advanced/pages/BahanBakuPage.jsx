@@ -11,16 +11,17 @@ import { ModuleFrame } from "@/features/advanced/components/ModuleFrame";
 import { DataGrid } from "@/features/advanced/components/DataGrid";
 import { buildDatabaseColumns } from "@/shared/utils/tableData";
 import { useListTotalCount } from "@/shared/hooks/useListTotalCount";
-import { Field, FormModal } from "@/features/advanced/components/FormModal";
+import { FormModal } from "@/features/advanced/components/FormModal";
 import { Input } from "@/shared/components/ui/Input";
 import { FormattedNumberInput } from "@/shared/components/form/FormattedNumberInput";
+import { FormField, inputClassName } from "@/shared/components/form/FormField";
 import { QuantityInput } from "@/shared/components/form/QuantityInput";
 import { StockStatusBadge, getStockStatus, stockStatusLabel, STOCK_STATUS_OPTIONS } from "@/shared/utils/stockStatus";
 import { ConfirmDialog } from "@/shared/components/crud/ConfirmDialog";
 import { SearchableSelect } from "@/shared/components/form/SearchableSelect";
 import { InlineActiveSwitch } from "@/shared/components/form/InlineActiveSwitch";
 import { ImageFilePicker } from "@/shared/components/form/ImageFilePicker";
-import { DetailTabs } from "@/shared/components/ui/DetailTabs";
+import { EditorTabs } from "@/shared/components/ui/EditorTabs";
 import { MaterialStockHistory } from "@/features/advanced/components/MaterialStockHistory";
 import { useViewMode } from "@/shared/hooks/useViewMode";
 import { useEntityEditor, useRefreshOnListActivation } from "@/shared/hooks";
@@ -28,7 +29,7 @@ import { resolveMediaUrl } from "@/core/utils/mediaUrl";
 import { toastError, toastSuccess } from "@/shared/utils/userFeedback";
 import { ExcelActionButtons } from "@/shared/excel";
 
-const MATERIAL_EMPTY = { code: "", name: "", unit: "pcs", minimum_stock: 0, average_cost: 0, is_active: true, image: "" };
+const MATERIAL_EMPTY = { code: "", name: "", unit: "pcs", minimum_stock: 0, average_cost: 0, is_active: true, image: "", stock: 0 };
 const DEFAULT_UNITS = ["pcs", "kg", "gram", "liter", "ml", "meter", "cm", "dus", "botol", "sachet", "lusin", "pack", "rim", "unit", "buah"];
 
 function money(value) {
@@ -45,9 +46,9 @@ export default function BahanBakuPage() {
   const deferred = useDeferredValue(query.trim());
   const [materialForm, setMaterialForm] = useState(null);
   const [materialInitial, setMaterialInitial] = useState(null);
-  // Tab default pada form bahan baku: "form" atau "riwayat" (dipakai deep link
-  // dari menu Stock: ?riwayat=<id>).
-  const [editorInitialTab, setEditorInitialTab] = useState("form");
+  // Tab aktif pada form bahan baku: "umum" | "gambar" | "stok". Riwayat stok
+  // berada di tab Stok, jadi deep link ?riwayat=<id> membuka tab tersebut.
+  const [materialTab, setMaterialTab] = useState("umum");
   // Sama seperti halaman Product: tambah/edit bahan baku membuka tab data
   // sendiri di samping tab daftar (hijau), bukan lapisan di atas daftar.
   const editor = useEntityEditor({ getEditLabel: (row) => row.name || row.code || "Bahan Baku" });
@@ -106,6 +107,7 @@ export default function BahanBakuPage() {
   const totalMaterials = useListTotalCount(materials.data?.meta, { label: "Bahan Baku" });
 
   const openMaterial = (row) => {
+    setMaterialTab("umum");
     if (row?.id) editor.edit(row);
     else editor.create();
   };
@@ -157,18 +159,17 @@ export default function BahanBakuPage() {
     ["stock", "biaya", "riwayat"].forEach((key) => next.delete(key));
     setSearchParams(next, { replace: true });
     if (stockId) {
-      setEditorInitialTab("form");
       openStock(row);
       return;
     }
-    setEditorInitialTab(historyId ? "riwayat" : "form");
     openMaterial(row);
+    setMaterialTab(historyId ? "stok" : "umum");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, setSearchParams, materialRows]);
 
   const materialDirty = useMemo(() => {
     if (!materialForm || !materialInitial) return true;
-    const keys = ["code", "name", "unit", "minimum_stock", "average_cost", "is_active", "image"];
+    const keys = ["code", "name", "unit", "stock", "minimum_stock", "average_cost", "is_active", "image"];
     return keys.some((key) => String(materialForm[key] ?? "") !== String(materialInitial[key] ?? ""));
   }, [materialForm, materialInitial]);
 
@@ -302,20 +303,100 @@ export default function BahanBakuPage() {
     }
   };
 
-  // Field master bahan baku: dipakai di tab "Form" saat mengedit, dan langsung
-  // tanpa tab saat menambah bahan baku baru.
-  const materialFields = (
-    <div className="grid grid-cols-1 gap-4 md:auto-rows-fr md:grid-cols-2 md:items-stretch">
-      <Field label="Kode" hint="Kosongkan agar dibuat otomatis oleh sistem (mis. RM-GULA), atau isi kode manual."><Input value={materialForm?.code || ""} onChange={(event) => setMaterialForm((current) => ({ ...current, code: event.target.value }))} placeholder="Otomatis bila dikosongkan" /></Field>
-      <Field label="Nama" required><Input value={materialForm?.name || ""} onChange={(event) => setMaterialForm((current) => ({ ...current, name: event.target.value }))} required /></Field>
-      <Field label="Satuan" required hint="Pilih satuan yang sudah ada, atau ketik satuan baru untuk menambah langsung ke daftar."><SearchableSelect value={materialForm?.unit || ""} onChange={(nextValue) => setMaterialForm((current) => ({ ...current, unit: nextValue }))} options={unitOptions} clearable={false} onCreate={createUnit} createLabel={(name) => `Satuan “${name}” belum ada, tambahkan sekarang`} placeholder="Pilih / ketik satuan" searchPlaceholder="Cari atau ketik satuan baru" /></Field>
-      <Field label="Minimum Stok"><QuantityInput min="0" value={materialForm?.minimum_stock || 0} onChange={(value) => setMaterialForm((current) => ({ ...current, minimum_stock: value }))} ariaLabel="Minimum stok" /></Field>
-      <Field label="Biaya Rata-rata" hint={materialForm?.id ? "Perubahan biaya di sini tercatat sebagai histori biaya dan menghitung ulang HPP produk yang memakai bahan ini." : "Biaya awal bahan sebelum transaksi restock pertama."}><FormattedNumberInput decimal min="0" value={materialForm?.average_cost || 0} onChange={(value) => setMaterialForm((current) => ({ ...current, average_cost: value }))} /></Field>
-      <Field label="Gambar" hint="Unggah gambar bahan baku (maks. 5 MB).">
-        <ImageFilePicker value={materialForm?.image || ""} onChange={(url) => setMaterialForm((current) => ({ ...current, image: url }))} scope="materials" />
-      </Field>
-    </div>
-  );
+  const openMaterialStock = () => {
+    const row = materialForm;
+    if (!row?.id) return;
+    setMaterialForm(null);
+    setMaterialInitial(null);
+    editor.close();
+    openStock(row);
+  };
+
+  // Isi tiap tab form bahan baku, disusun seperti tab editor produk: satu
+  // kartu per bagian, grid dua kolom yang sejajar di layar lebar.
+  const materialTabContent = {
+    umum: (
+      <section className="rounded-[10px] bg-white p-5 ring-1 ring-slate-200">
+        <div className="flex items-center gap-[5px]">
+          <span className="material-symbols-outlined text-slate-400">description</span>
+          <h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-500">Informasi Umum</h2>
+        </div>
+        <p className="mt-0.5 text-xs text-slate-500">Identitas bahan baku yang dipakai pada resep produk dan daftar persediaan.</p>
+
+        <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <FormField label="Kode" hint="Kosongkan agar dibuat otomatis oleh sistem (mis. RM-GULA), atau isi kode manual."><Input value={materialForm?.code || ""} onChange={(event) => setMaterialForm((current) => ({ ...current, code: event.target.value }))} placeholder="Otomatis bila dikosongkan" /></FormField>
+          <FormField label="Nama" required><Input value={materialForm?.name || ""} onChange={(event) => setMaterialForm((current) => ({ ...current, name: event.target.value }))} required /></FormField>
+          <FormField label="Satuan" required hint="Pilih satuan yang sudah ada, atau ketik satuan baru untuk menambah langsung ke daftar."><SearchableSelect value={materialForm?.unit || ""} onChange={(nextValue) => setMaterialForm((current) => ({ ...current, unit: nextValue }))} options={unitOptions} clearable={false} onCreate={createUnit} createLabel={(name) => `Satuan “${name}” belum ada, tambahkan sekarang`} placeholder="Pilih / ketik satuan" searchPlaceholder="Cari atau ketik satuan baru" /></FormField>
+          <FormField label="Biaya Rata-rata" hint={materialForm?.id ? "Perubahan biaya di sini tercatat sebagai histori biaya dan menghitung ulang HPP produk yang memakai bahan ini." : "Biaya awal bahan sebelum transaksi restock pertama."}><FormattedNumberInput decimal min="0" value={materialForm?.average_cost || 0} onChange={(value) => setMaterialForm((current) => ({ ...current, average_cost: value }))} /></FormField>
+        </div>
+      </section>
+    ),
+    gambar: (
+      <section className="rounded-[10px] bg-white p-5 ring-1 ring-slate-200">
+        <div className="flex items-center gap-[5px]">
+          <span className="material-symbols-outlined text-slate-400">image</span>
+          <h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-500">Gambar Bahan Baku</h2>
+        </div>
+        <p className="mt-0.5 text-xs text-slate-500">Unggah satu gambar (JPG, PNG, atau WEBP, maks. 5 MB) sebagai penanda visual bahan baku.</p>
+
+        <div className="mt-3 grid gap-4 md:grid-cols-2">
+          <div className="md:col-span-2 sm:max-w-sm">
+            <ImageFilePicker value={materialForm?.image || ""} onChange={(url) => setMaterialForm((current) => ({ ...current, image: url }))} scope="materials" />
+          </div>
+        </div>
+      </section>
+    ),
+    stok: (
+      <div className="space-y-4">
+        <section className="rounded-[10px] bg-white p-4 ring-1 ring-slate-200">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-[5px]">
+              <span className="material-symbols-outlined text-slate-400">warehouse</span>
+              <h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-500">Stok</h2>
+            </div>
+            <div className="rounded-[8px] bg-slate-50 px-3 py-1.5 text-right ring-1 ring-inset ring-slate-200">
+              <p className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400">Tersedia</p>
+              <p className="text-base font-extrabold leading-6 text-slate-900">{number(materialForm?.stock || 0)} {materialForm?.unit || ""}</p>
+            </div>
+          </div>
+          <div className="mt-3 space-y-2">
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {materialForm?.id ? (
+                <FormField label="Stok" hint="Saldo stok hanya dapat diubah melalui Stock / Restock.">
+                  <button type="button" onClick={openMaterialStock} className="flex h-10 w-full items-center justify-between gap-1.5 rounded-[8px] border border-emerald-200 bg-emerald-50 px-3 text-sm font-extrabold text-emerald-700 transition-colors hover:bg-emerald-100">
+                    {number(materialForm?.stock)} {materialForm?.unit || ""}
+                    <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                  </button>
+                </FormField>
+              ) : (
+                <FormField label="Stok awal" hint="Stok awal saat bahan baku dibuat.">
+                  <QuantityInput min="0" value={materialForm?.stock || 0} onChange={(value) => setMaterialForm((current) => ({ ...current, stock: value }))} className={`${inputClassName} h-10`} />
+                </FormField>
+              )}
+              <FormField label="Minimal stok" hint="Batas stok minimum untuk pengingat restock.">
+                <QuantityInput min="0" value={materialForm?.minimum_stock || 0} onChange={(value) => setMaterialForm((current) => ({ ...current, minimum_stock: value }))} className={`${inputClassName} h-10`} />
+              </FormField>
+            </div>
+          </div>
+        </section>
+        <section className="rounded-[10px] border border-slate-200 bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2">
+            <div className="flex items-center gap-[5px]">
+              <span className="material-symbols-outlined text-slate-400 text-[18px]">history</span>
+              <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">Riwayat Pergerakan Stok</h2>
+            </div>
+          </div>
+          <MaterialStockHistory materialId={materialForm?.id || ""} />
+        </section>
+      </div>
+    ),
+  };
+
+  const materialTabs = [
+    { id: "umum", label: "Umum", icon: "description" },
+    { id: "gambar", label: "Gambar", icon: "image" },
+    { id: "stok", label: "Stok", icon: "inventory_2" },
+  ];
 
   return (
     <>
@@ -352,26 +433,19 @@ export default function BahanBakuPage() {
           />
         }
       >
-        <DataGrid viewMode={viewMode} card={materialCard} storageKey="inventory.raw-materials-v2" onFilterStateChange={totalMaterials.onFilterStateChange} columns={materialColumns} rows={materialRows} emptyText="Bahan baku belum tersedia." onRowClick={(row) => (row.id ? openMaterial(row) : undefined)} selectionEnabled selectedIds={materialSelected} allSelected={materialAllSelected} onToggleRow={toggleMaterialRow} onToggleAll={toggleMaterialAll} />
+        <DataGrid viewMode={viewMode} card={materialCard} storageKey="inventory.raw-materials-v2" onFilterStateChange={totalMaterials.onFilterStateChange} columns={materialColumns} rows={materialRows} emptyText="Bahan baku belum tersedia." onRowClick={(row) => (row.id ? openMaterial(row) : undefined)} selectionEnabled={materialSelected.size > 0} selectedIds={materialSelected} allSelected={materialAllSelected} onToggleRow={toggleMaterialRow} onToggleAll={toggleMaterialAll} />
       </ModuleFrame> : null}
 
-      <FormModal presentation="page" open={Boolean(materialForm)} title={materialForm?.id ? "Edit Bahan Baku" : "Data Baru Bahan Baku"} onClose={() => { setMaterialForm(null); setMaterialInitial(null); }} onSubmit={submitMaterial} busy={saveMaterial.isPending} dirty={materialDirty} submitLabel="Simpan" onDelete={materialForm?.id ? () => { setMaterialDelete(materialForm); setMaterialForm(null); setMaterialInitial(null); } : undefined} extraActions={materialForm?.id ? [{ icon: "add_box", label: "Stock / Restock", tone: "teal", onClick: () => { const row = materialForm; setMaterialForm(null); setMaterialInitial(null); editor.close(); openStock(row); } }] : []}>
-        {materialForm?.id ? (
-          <DetailTabs
-            key={`${materialForm.id}-${editorInitialTab}`}
-            defaultTab={editorInitialTab}
-            tabs={[
-              { id: "form", label: "Form", icon: "edit", content: materialFields },
-              { id: "riwayat", label: "Riwayat Stok", icon: "history", content: <MaterialStockHistory materialId={materialForm.id} /> },
-            ]}
-          />
-        ) : materialFields}
+      <FormModal presentation="page" open={Boolean(materialForm)} title={materialForm?.id ? "Edit Bahan Baku" : "Data Baru Bahan Baku"} onClose={() => { setMaterialForm(null); setMaterialInitial(null); }} onSubmit={submitMaterial} busy={saveMaterial.isPending} dirty={materialDirty} submitLabel="Simpan" onDelete={materialForm?.id ? () => { setMaterialDelete(materialForm); setMaterialForm(null); setMaterialInitial(null); } : undefined} extraActions={materialForm?.id ? [{ icon: "add_box", label: "Stock / Restock", tone: "teal", onClick: openMaterialStock }] : []}
+        header={<EditorTabs tabs={materialTabs} active={materialTab} onChange={setMaterialTab} />}
+      >
+        {materialTabContent[materialTab] || materialTabContent.umum}
       </FormModal>
 
       <FormModal presentation="modal" open={Boolean(materialAdjust)} title="Stock / Restock Bahan Baku" onClose={() => setMaterialAdjust(null)} onSubmit={submitMaterialStock} busy={adjustMaterial.isPending} dirty={stockDirty} submitLabel="Simpan">
-        <Field label="Perubahan Stok" required hint="Positif untuk restock, negatif untuk pemakaian."><QuantityInput decimal step="0.0001" value={delta} onChange={(value) => setDelta(value)} ariaLabel="Perubahan stok" /></Field>
-        <Field label="Biaya per Satuan" hint="Saat restock, nilai ini dipakai untuk average cost tertimbang."><FormattedNumberInput decimal step="0.0001" min="0" value={unitCost} onChange={(value) => setUnitCost(value)} /></Field>
-        <Field label="No. Referensi Stok" hint="Boleh diisi manual, atau kosongkan agar sistem membuat nomor otomatis."><Input value={stockReference} onChange={(event) => setStockReference(event.target.value)} placeholder="Kosongkan untuk nomor otomatis" /></Field>
+        <FormField label="Perubahan Stok" required hint="Positif untuk restock, negatif untuk pemakaian."><QuantityInput value={delta} onChange={(value) => setDelta(value)} ariaLabel="Perubahan stok" /></FormField>
+        <FormField label="Biaya per Satuan" hint="Saat restock, nilai ini dipakai untuk average cost tertimbang."><FormattedNumberInput decimal step="0.0001" min="0" value={unitCost} onChange={(value) => setUnitCost(value)} /></FormField>
+        <FormField label="No. Referensi Stok" hint="Boleh diisi manual, atau kosongkan agar sistem membuat nomor otomatis."><Input value={stockReference} onChange={(event) => setStockReference(event.target.value)} placeholder="Kosongkan untuk nomor otomatis" /></FormField>
       </FormModal>
 
       <ConfirmDialog open={Boolean(materialDelete)} title="Hapus Bahan Baku" message={`Bahan baku “${materialDelete?.name || materialDelete?.code || ""}” akan dihapus dari master. Riwayat pergerakan stok tetap tersimpan.`} pending={deleteMaterial.isPending} onClose={() => setMaterialDelete(null)} onConfirm={removeMaterial} />

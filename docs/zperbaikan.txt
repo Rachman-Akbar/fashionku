@@ -150,8 +150,9 @@ Category
     4.  Fitur plotting atur agar lebih smooth seperti memindahkan folder keluar conatiner, dll. Jadi tidak harus menekan icon untuk mengubah urutan beserta levelnya
 
 Bahan Baku
-    1.  Perbaiki agar bisa melakukan import dan ekspor excel bahan baku
+    1.  Perbaiki agar bisa melakukan import dan ekspor excel bahan baku lengkap beserta stok dan harganya
     2.  Terapkan agar bisa import gambar saat melakukan pembuatan bahan baku
+    3.  Jika harga mengalmi perubahan jangan lupa melaporkan nya di laporan HPP beserta riwayatnya. (terapkan di product juga jika importnya merubah harga)
 
 Atur agar tab stok pada halaman upsert product maupun bahan baku menampikan riwayat pergerakan stok. Jika ditekan maka redirect ke halaman stok detail yang sesuai
 
@@ -187,9 +188,19 @@ Manajemen User dan Pelanggan (Karena saling berelasi)
     1.  Perbaiki agar bisa melakukan import dan ekspor excel user dan pelanggan
     2.  Terapkan agar bisa import gambar saat melakukan pembuatan user dan pelanggan
     3.  Jika role selain buyer maka tidak perlu menjadi atau mengisi data pelanggan.
+    4.  Relasi table pelanggan adalah user dengan role buyer. Jadi acuannya adalah email
+    5.  Contoh kasus import:
+            1.  User role admin
+            2.  User role buyer + buat pelanggan
+            3.  Pelanggan + buat user role buyer
+            4.  Pelanggan + ambil data user role buyer yang sudah ada
 
 Jadwal
     1.  Perbaiki agar bisa melakukan import dan ekspor excel dan gambar kalender jadwal
     2.  Terapkan agar bisa import gambar saat melakukan pembuatan jadwal
     3.  Atur agar bisa mengatur jadwal untuk user tertentu misal untuk marketing, kurir, dll
     4.  Perbaiki agar bisa mengatur jadwal diulag setiap periode waktu tertentu
+
+Hapus kunjungi ke marketplace ganti dengan lihat review lainny untuk product ini dan diarahkan ke sub tab review pada halaman product. 
+Pastikan review dan rate dari pelanggan di marketplace. btw kolom bintng gunakan kuning jngn hitam pada icon bintangnya aggar lebih mencolok. 
+Tambahkan fitur mode tampilan grafik untukmenampilkan product terlarisnya

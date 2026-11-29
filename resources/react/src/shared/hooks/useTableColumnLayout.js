@@ -77,7 +77,7 @@ export function useTableColumnLayout({ storageKey, columns, preferredOrder = EMP
 
   const [order, setOrder] = useState(initialRef.current.order);
   const [widths, setWidths] = useState(initialRef.current.widths);
-  const [dragKey, setDragKey] = useState("");
+  const [dragKeys, setDragKeys] = useState([]);
   const [dropKey, setDropKey] = useState("");
   const resizeRef = useRef(null);
   const rafRef = useRef(0);
@@ -131,15 +131,29 @@ export function useTableColumnLayout({ storageKey, columns, preferredOrder = EMP
     [columnMap, order],
   );
 
-  const moveColumn = useCallback((sourceKey, targetKey) => {
-    if (!sourceKey || !targetKey || sourceKey === targetKey) return;
+  const moveColumn = useCallback((sourceKeys, targetKey) => {
+    const sources = Array.isArray(sourceKeys) ? sourceKeys.filter(String) : [sourceKeys].filter(String);
+    if (!targetKey || !sources.length || sources.includes(targetKey)) return;
     setOrder((current) => {
-      const from = current.indexOf(sourceKey);
-      const to = current.indexOf(targetKey);
-      if (from < 0 || to < 0) return current;
       const next = [...current];
-      next.splice(from, 1);
-      next.splice(to, 0, sourceKey);
+      // Hapus semua sumber dari urutan (dari belakang ke depan agar indeks tidak bergeser)
+      const sortedSources = [...sources].sort((a, b) => current.indexOf(b) - current.indexOf(a));
+      let removedAny = false;
+      sortedSources.forEach((source) => {
+        const idx = current.indexOf(source);
+        if (idx >= 0) {
+          next.splice(idx, 1);
+          removedAny = true;
+        }
+      });
+      if (!removedAny) return current;
+      // Sisipkan semua sumber pada posisi target (urutannya dipertahankan)
+      const targetIndex = next.indexOf(targetKey);
+      if (targetIndex < 0) {
+        next.push(...sources);
+      } else {
+        next.splice(targetIndex, 0, ...sources);
+      }
       return next;
     });
   }, []);
@@ -160,13 +174,19 @@ export function useTableColumnLayout({ storageKey, columns, preferredOrder = EMP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preferredSignature, applyOrder]);
 
-  const getHeaderProps = useCallback((key) => ({
+  const getHeaderProps = useCallback((key, isMulti = false) => ({
     draggable: true,
     onDragStart: (event) => {
-      setDragKey(key);
-      setDropKey(key);
+      if (isMulti && (event.ctrlKey || event.metaKey)) {
+        // Tambah ke daftar drag tanpa mengubah yang sudah dipilih
+        setDragKeys((current) => current.includes(key) ? current : [...current, key]);
+        setDropKey(key);
+      } else {
+        setDragKeys([key]);
+        setDropKey(key);
+      }
       event.dataTransfer.effectAllowed = "move";
-      event.dataTransfer.setData("text/plain", key);
+      event.dataTransfer.setData("text/plain", JSON.stringify(dragKeys.includes(key) ? dragKeys : [key]));
     },
     onDragOver: (event) => {
       event.preventDefault();
@@ -175,16 +195,23 @@ export function useTableColumnLayout({ storageKey, columns, preferredOrder = EMP
     },
     onDrop: (event) => {
       event.preventDefault();
-      const source = event.dataTransfer.getData("text/plain") || dragKey;
-      moveColumn(source, key);
-      setDragKey("");
+      const data = event.dataTransfer.getData("text/plain");
+      let sources = [];
+      try {
+        sources = JSON.parse(data);
+      } catch {
+        sources = [dragKeys[0] || key];
+      }
+      if (!Array.isArray(sources) || !sources.length) sources = [key];
+      moveColumn(sources, key);
+      setDragKeys([]);
       setDropKey("");
     },
     onDragEnd: () => {
-      setDragKey("");
+      setDragKeys([]);
       setDropKey("");
     },
-  }), [dragKey, moveColumn]);
+  }), [dragKeys, moveColumn]);
 
   const startResize = useCallback((event, key) => {
     event.preventDefault();
@@ -247,7 +274,7 @@ export function useTableColumnLayout({ storageKey, columns, preferredOrder = EMP
   return {
     orderedColumns,
     widths,
-    dragKey,
+    dragKeys,
     dropKey,
     getHeaderProps,
     getColumnStyle,

@@ -7,6 +7,7 @@ namespace App\Domains\Catalog\Product\Application\Excel;
 use App\Domains\Catalog\Category\Application\Services\CategoryTreeService;
 use App\Domains\Catalog\Category\Infrastructure\Persistence\Models\CategoryModel;
 use App\Domains\Catalog\Product\Costing\Application\Services\ProductCostingService;
+use App\Domains\Catalog\Product\Costing\Infrastructure\Persistence\Models\ProductCostingImpactModel;
 use App\Domains\Catalog\Product\Costing\Infrastructure\Persistence\Models\ProductCostingModel;
 use App\Domains\Catalog\Product\Infrastructure\Persistence\Models\ProductAttributeModel;
 use App\Domains\Catalog\Product\Infrastructure\Persistence\Models\ProductAttributeValueModel;
@@ -17,14 +18,13 @@ use App\Domains\Catalog\Product\Infrastructure\Persistence\Models\ProductVariant
 use App\Domains\Seller\Inventory\Infrastructure\Persistence\Models\RawMaterialModel;
 use App\Domains\Shared\Codes\Application\Services\CodePatternService;
 use App\Domains\Shared\Excel\Application\Imports\BaseImport;
+use App\Domains\Shared\Excel\Application\Services\SheetImageExtractor;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Columns\Image as ImageColumn;
 use Maatwebsite\Excel\Concerns\Importable;
 use Maatwebsite\Excel\Concerns\SkipsUnknownSheets;
@@ -35,12 +35,8 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 use Maatwebsite\Excel\Events\AfterImport;
 use Maatwebsite\Excel\Events\BeforeImport;
-use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Worksheet\MemoryDrawing;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use Throwable;
-use ZipArchive;
 
 final class ProductUmumSheet implements ToCollection, WithHeadingRow
 {
@@ -108,14 +104,15 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
 
     public $spreadsheet;
 
-    public array $drawingsByCoordinate = [];
+    /** Koordinat sel yang memiliki gambar tersemat (dipakai untuk pengujian). */
+    public array $drawingCoordinates = [];
 
-    /** Gambar dikelompokkan per baris: fallback bila gambar tidak menempel tepat di sel kolom gambar. */
-    private array $drawingsByRow = [];
+    private SheetImageExtractor $images;
 
-    private array $cellImagesByCoordinate = [];
-
-    private ?string $workbookPath = null;
+    public function __construct()
+    {
+        $this->images = new SheetImageExtractor;
+    }
 
     public string $importMode = 'upsert';
 
@@ -214,7 +211,7 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
 
     public function setWorkbookPath(string $workbookPath): void
     {
-        $this->workbookPath = $workbookPath;
+        $this->images->setWorkbookPath($workbookPath);
     }
 
     public function onUnknownSheet(string|int $sheetName): void
@@ -468,6 +465,7 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
 
                 // Update harga dan atribut varian jika disediakan.
                 $variantPayload = [];
+                $oldPrice = (float) $variant->price;
                 if ($this->hasValue($data['harga'] ?? null)) {
                     $variantPayload['price'] = (float) $data['harga'];
                 }
@@ -482,6 +480,29 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
                 }
                 if ($variantPayload !== []) {
                     $variant->forceFill($variantPayload)->save();
+                }
+
+                // Catat perubahan harga jual ke laporan HPP (ProductCostingImpact)
+                // bila import mengubah harga varian.
+                if (isset($variantPayload['price']) && abs((float) $variantPayload['price'] - $oldPrice) >= 0.01) {
+                    ProductCostingImpactModel::query()->create([
+                        'product_id' => (int) $variant->product_id,
+                        'product_variant_id' => (int) $variant->id,
+                        'raw_material_id' => null,
+                        'raw_material_cost_history_id' => null,
+                        'old_material_cost' => 0,
+                        'new_material_cost' => 0,
+                        'old_hpp' => (float) $variant->hpp,
+                        'new_hpp' => (float) $variant->hpp,
+                        'hpp_change_amount' => 0,
+                        'hpp_change_percent' => 0,
+                        'old_suggested_price' => 0,
+                        'new_suggested_price' => 0,
+                        'old_selling_price' => $oldPrice,
+                        'new_selling_price' => (float) $variantPayload['price'],
+                        'trigger_type' => 'product_price_change',
+                        'occurred_at' => now(),
+                    ]);
                 }
 
                 if ($this->hasValue($data['nama_varian'] ?? null) || $this->hasValue($data['atribut_varian'] ?? null)) {
@@ -1444,356 +1465,14 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
         if (! $this->spreadsheet) {
             return;
         }
-        // Import hanya membaca sheet pertama, jadi gambar juga diindeks dari
-        // sheet pertama agar korespondensi baris/gambar tetap konsisten.
-        $sheet = $this->spreadsheet->getSheet(0);
-        $this->imageColumnIndex = $this->resolveImageColumnIndex($sheet);
-        $map = [];
-        $byRow = [];
-        foreach ($sheet->getDrawingCollection() as $drawing) {
-            $map[$drawing->getCoordinates()] = $drawing;
-            $row = (int) preg_replace('/\D+/', '', (string) $drawing->getCoordinates());
-            if ($row > 0) {
-                $byRow[$row][] = $drawing;
-            }
-        }
-        $this->drawingsByCoordinate = $map;
-        $this->drawingsByRow = $byRow;
-        $this->indexCellImages($sheet->getTitle());
-    }
+        $sheet = $this->spreadsheet->getSheetByName('template_impor')
+            ?? $this->spreadsheet->getSheetByName('template_produk_umum')
+            ?? $this->spreadsheet->getSheetByName('produk')
+            ?? $this->spreadsheet->getSheetByName('template_produk')
+            ?? $this->spreadsheet->getSheet(0);
 
-    /**
-     * Cari posisi kolom gambar dari heading baris pertama agar gambar tetap
-     * terbaca meskipun urutan kolom file berbeda dari template resmi.
-     */
-    private function resolveImageColumnIndex(Worksheet $sheet): int
-    {
-        $highestColumnIndex = Coordinate::columnIndexFromString($sheet->getHighestColumn());
-        for ($index = 0; $index < $highestColumnIndex; $index++) {
-            $value = $sheet->getCell($this->getColumnLetter($index).'1')->getValue();
-            if (is_string($value) && Str::lower(trim($value)) === 'gambar') {
-                return $index;
-            }
-        }
-
-        return $this->imageColumnIndex;
-    }
-
-    private function indexCellImages(string $worksheetName): void
-    {
-        $this->cellImagesByCoordinate = [];
-        if (! $this->workbookPath) {
-            return;
-        }
-
-        $zip = new ZipArchive;
-        if ($zip->open($this->workbookPath) !== true) {
-            throw new \RuntimeException('Workbook Produk tidak dapat dibaca untuk mengambil gambar di dalam sel.');
-        }
-
-        try {
-            $cellImagesXml = $zip->getFromName('xl/cellimages.xml');
-            if (! is_string($cellImagesXml)) {
-                return;
-            }
-
-            $cellImages = simplexml_load_string(ltrim($cellImagesXml), \SimpleXMLElement::class, LIBXML_NONET);
-            // SimpleXMLElement tanpa child namespace default bernilai false saat
-            // di-cast; bandingkan dengan false agar dokumen valid tetap diterima.
-            if ($cellImages === false) {
-                throw new \RuntimeException('Struktur gambar di dalam workbook Produk tidak valid.'.self::xmlErrorDetail());
-            }
-
-            $cellImages->registerXPathNamespace('etc', 'http://www.wps.cn/officeDocument/2017/etCustomData');
-            $cellImages->registerXPathNamespace('xdr', 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing');
-            $cellImages->registerXPathNamespace('a', 'http://schemas.openxmlformats.org/drawingml/2006/main');
-
-            $relationshipsXml = $zip->getFromName('xl/_rels/cellimages.xml.rels');
-            if (! is_string($relationshipsXml)) {
-                throw new \RuntimeException('Referensi gambar di dalam workbook Produk tidak ditemukan.');
-            }
-            $relationships = simplexml_load_string(ltrim($relationshipsXml), \SimpleXMLElement::class, LIBXML_NONET);
-            if ($relationships === false) {
-                throw new \RuntimeException('Referensi gambar di dalam workbook Produk tidak valid.'.self::xmlErrorDetail());
-            }
-            $relationships->registerXPathNamespace('rel', 'http://schemas.openxmlformats.org/package/2006/relationships');
-
-            $imageTargets = [];
-            foreach ($relationships->xpath('/rel:Relationships/rel:Relationship') ?: [] as $relationship) {
-                $imageTargets[(string) $relationship['Id']] = (string) $relationship['Target'];
-            }
-
-            $imagesById = [];
-            foreach ($cellImages->xpath('//etc:cellImage') ?: [] as $cellImage) {
-                $pictureProperties = $cellImage->xpath('.//xdr:cNvPr') ?: [];
-                $blips = $cellImage->xpath('.//a:blip') ?: [];
-                if ($pictureProperties === [] || $blips === []) {
-                    continue;
-                }
-
-                $imageId = (string) $pictureProperties[0]['name'];
-                $blipRelationships = $blips[0]->attributes('r', true);
-                $relationshipId = (string) ($blipRelationships['embed'] ?? '');
-                $imageTarget = $imageTargets[$relationshipId] ?? null;
-                if ($imageId === '' || ! is_string($imageTarget) || $imageTarget === '') {
-                    continue;
-                }
-
-                $imageContents = $zip->getFromName($this->resolveArchivePath('xl', $imageTarget));
-                if (! is_string($imageContents) || $imageContents === '') {
-                    throw new \RuntimeException('File gambar yang direferensikan workbook Produk tidak ditemukan.');
-                }
-                $imagesById[$imageId] = $imageContents;
-            }
-
-            $worksheetPath = $this->findWorksheetArchivePath($zip, $worksheetName);
-            $worksheetXml = $zip->getFromName($worksheetPath);
-            if (! is_string($worksheetXml)) {
-                throw new \RuntimeException('Sheet Produk yang berisi gambar tidak dapat dibaca.');
-            }
-            $worksheet = simplexml_load_string(ltrim($worksheetXml), \SimpleXMLElement::class, LIBXML_NONET);
-            if ($worksheet === false) {
-                throw new \RuntimeException('Struktur sheet Produk yang berisi gambar tidak valid.');
-            }
-            $worksheet->registerXPathNamespace('s', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
-
-            $imageColumn = $this->getColumnLetter($this->imageColumnIndex);
-            foreach ($worksheet->xpath('//s:c') ?: [] as $cell) {
-                $coordinate = (string) $cell['r'];
-                if (! preg_match('/^'.preg_quote($imageColumn, '/').'\d+$/i', $coordinate)) {
-                    continue;
-                }
-
-                $formula = isset($cell->f) ? (string) $cell->f : '';
-                $value = isset($cell->v) ? (string) $cell->v : '';
-                if (! preg_match('/DISPIMG\s*\(\s*["\']([^"\']+)["\']/i', $formula.' '.$value, $matches)) {
-                    continue;
-                }
-
-                $imageId = $matches[1];
-                if (! isset($imagesById[$imageId])) {
-                    continue;
-                }
-                $this->cellImagesByCoordinate[strtoupper($coordinate)] = $imagesById[$imageId];
-            }
-        } finally {
-            $zip->close();
-        }
-    }
-
-    private static function xmlErrorDetail(): string
-    {
-        $first = libxml_get_last_error();
-        libxml_clear_errors();
-
-        return $first ? " ({$first->message} pada baris {$first->line})" : '';
-    }
-
-    private function findWorksheetArchivePath(ZipArchive $zip, string $worksheetName): string
-    {
-        $workbookXml = $zip->getFromName('xl/workbook.xml');
-        $relationshipsXml = $zip->getFromName('xl/_rels/workbook.xml.rels');
-        if (! is_string($workbookXml) || ! is_string($relationshipsXml)) {
-            throw new \RuntimeException('Daftar sheet Produk di dalam workbook tidak dapat dibaca.');
-        }
-
-        $workbook = simplexml_load_string(ltrim($workbookXml), \SimpleXMLElement::class, LIBXML_NONET);
-        $relationships = simplexml_load_string(ltrim($relationshipsXml), \SimpleXMLElement::class, LIBXML_NONET);
-        if ($workbook === false || $relationships === false) {
-            throw new \RuntimeException('Daftar sheet Produk di dalam workbook tidak valid.');
-        }
-        $workbook->registerXPathNamespace('s', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
-        $workbook->registerXPathNamespace('r', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships');
-        $relationships->registerXPathNamespace('rel', 'http://schemas.openxmlformats.org/package/2006/relationships');
-
-        $targets = [];
-        foreach ($relationships->xpath('/rel:Relationships/rel:Relationship') ?: [] as $relationship) {
-            $targets[(string) $relationship['Id']] = (string) $relationship['Target'];
-        }
-
-        foreach ($workbook->xpath('/s:workbook/s:sheets/s:sheet') ?: [] as $sheet) {
-            if ((string) $sheet['name'] !== $worksheetName) {
-                continue;
-            }
-
-            $sheetRelationships = $sheet->attributes('r', true);
-            $target = $targets[(string) ($sheetRelationships['id'] ?? '')] ?? null;
-            if (! is_string($target) || $target === '') {
-                break;
-            }
-
-            return $this->resolveArchivePath('xl', $target);
-        }
-
-        throw new \RuntimeException("Sheet '{$worksheetName}' tidak ditemukan di dalam workbook Produk.");
-    }
-
-    private function resolveArchivePath(string $baseDirectory, string $target): string
-    {
-        $parts = [];
-        $path = str_starts_with($target, '/') ? ltrim($target, '/') : $baseDirectory.'/'.$target;
-        foreach (explode('/', $path) as $part) {
-            if ($part === '' || $part === '.') {
-                continue;
-            }
-            if ($part === '..') {
-                if ($parts === []) {
-                    throw new \RuntimeException('Referensi file di dalam workbook Produk tidak valid.');
-                }
-                array_pop($parts);
-
-                continue;
-            }
-            $parts[] = $part;
-        }
-
-        return implode('/', $parts);
-    }
-
-    private function saveImage(mixed $imageSource, int $rowNumber, bool $rawContents = false): ?string
-    {
-        try {
-            $contents = $rawContents && is_string($imageSource)
-                ? $imageSource
-                : $this->imageContents($imageSource, $rowNumber);
-            if (! is_string($contents) || $contents === '') {
-                throw new \RuntimeException("Gambar pada baris {$rowNumber} tidak dapat dibaca.");
-            }
-            $imageInfo = @getimagesizefromstring($contents);
-            $extension = match ($imageInfo[2] ?? null) {
-                IMAGETYPE_PNG => 'png',
-                IMAGETYPE_JPEG => 'jpg',
-                IMAGETYPE_GIF => 'gif',
-                IMAGETYPE_BMP => 'bmp',
-                IMAGETYPE_WEBP => 'webp',
-                default => throw new \RuntimeException("Format gambar pada baris {$rowNumber} tidak didukung. Gunakan PNG, JPG, GIF, BMP, atau WEBP."),
-            };
-            $filename = hash('sha256', $contents).'.'.$extension;
-            $path = $this->imageStoragePath.'/'.$filename;
-            if (! Storage::disk('public')->put($path, $contents)) {
-                throw new \RuntimeException("Gambar pada baris {$rowNumber} tidak dapat ditulis ke penyimpanan.");
-            }
-
-            return $path;
-        } catch (Throwable $exception) {
-            Log::warning("Failed to save product image for row {$rowNumber}: ".$exception->getMessage());
-            throw $exception;
-        }
-    }
-
-    /**
-     * Ubah semua sumber gambar yang didukung menjadi isi file biner:
-     * gambar tersemat (drawing / gambar dalam sel), URL http(s), path storage
-     * lokal, atau data URI.
-     */
-    private function imageContents(mixed $imageSource, int $rowNumber): string
-    {
-        if (is_string($imageSource)) {
-            $value = trim($imageSource);
-            if (str_starts_with($value, 'data:image/')) {
-                $base64 = substr($value, strpos($value, ',') + 1);
-                $decoded = base64_decode($base64, true);
-                if ($decoded === false || $decoded === '') {
-                    throw new \RuntimeException("Data gambar pada baris {$rowNumber} tidak valid.");
-                }
-
-                return $decoded;
-            }
-            if (preg_match('#^https?://#i', $value) === 1) {
-                return $this->downloadImage($value, $rowNumber);
-            }
-
-            $contents = $this->readStoredImage($value);
-            if ($contents !== null) {
-                return $contents;
-            }
-
-            throw new \RuntimeException("Gambar pada baris {$rowNumber} tidak ditemukan. Periksa URL atau path gambarnya.");
-        }
-
-        if ($imageSource instanceof MemoryDrawing) {
-            $resource = $imageSource->getImageResource();
-            if (! $resource || ! function_exists('imagepng')) {
-                throw new \RuntimeException("Gambar pada baris {$rowNumber} tidak dapat dibaca.");
-            }
-            ob_start();
-            imagepng($resource);
-
-            return (string) ob_get_clean();
-        }
-
-        $sourcePath = $imageSource->getPath();
-        if (! $sourcePath) {
-            throw new \RuntimeException("Gambar pada baris {$rowNumber} tidak dapat dibaca.");
-        }
-        $contents = file_get_contents($sourcePath);
-        if (! is_string($contents) || $contents === '') {
-            throw new \RuntimeException("Gambar pada baris {$rowNumber} tidak dapat dibaca.");
-        }
-
-        return $contents;
-    }
-
-    private function downloadImage(string $url, int $rowNumber): string
-    {
-        try {
-            $response = Http::timeout(15)->withOptions(['allow_redirects' => true])->get($url);
-        } catch (Throwable $exception) {
-            throw new \RuntimeException("Gambar pada baris {$rowNumber} gagal diunduh dari {$url}.");
-        }
-
-        if (! $response->successful()) {
-            throw new \RuntimeException("Gambar pada baris {$rowNumber} gagal diunduh dari {$url} (HTTP {$response->status()}).");
-        }
-        $contents = $response->body();
-        if ($contents === '' || strlen($contents) > 15 * 1024 * 1024) {
-            throw new \RuntimeException("Gambar pada baris {$rowNumber} kosong atau lebih dari 15 MB.");
-        }
-
-        return $contents;
-    }
-
-    /**
-     * Baca gambar yang sudah ada di disk public dari path storage atau URL
-     * aplikasi (mis. hasil export lalu import ulang).
-     */
-    private function readStoredImage(string $value): ?string
-    {
-        $path = $value;
-        $appHost = parse_url(config('app.url') ?: '', PHP_URL_HOST);
-        $valueHost = parse_url($value, PHP_URL_HOST);
-        $valuePath = (string) parse_url($value, PHP_URL_PATH);
-
-        if ($valueHost !== null && $valueHost !== false) {
-            if ($appHost !== null && $valueHost === $appHost) {
-                $path = $valuePath;
-            } elseif (preg_match('#/storage/(.+)$#', $valuePath, $matches) === 1) {
-                // URL dari host lain (mis. hasil export di staging) tetap dicoba
-                // dibaca dari disk lokal.
-                $path = $matches[1];
-            }
-        }
-
-        $path = preg_replace('#^/?(storage/)?#', '', ltrim((string) $path, '/'));
-        $path = rawurldecode((string) $path);
-        if ($path === '' || ! Storage::disk('public')->exists($path)) {
-            return null;
-        }
-
-        $contents = Storage::disk('public')->get($path);
-
-        return is_string($contents) && $contents !== '' ? $contents : null;
-    }
-
-    private function getColumnLetter(int $index): string
-    {
-        $letter = '';
-        while ($index >= 0) {
-            $letter = chr(65 + ($index % 26)).$letter;
-            $index = intdiv($index, 26) - 1;
-        }
-
-        return $letter;
+        $this->imageColumnIndex = $this->images->index($sheet, $this->imageColumnIndex);
+        $this->drawingCoordinates = $this->images->drawingCoordinates();
     }
 
     /**
@@ -1820,28 +1499,12 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
 
     private function applyImage(int $rowNumber, ProductModel $product, array $data = []): void
     {
-        $coordinate = $this->getColumnLetter($this->imageColumnIndex).$rowNumber;
-        $imageSource = null;
-        $rawContents = false;
-
-        // Gambar dalam sel (WPS DISPIMG) sudah berupa isi file biner.
-        if (isset($this->cellImagesByCoordinate[$coordinate])) {
-            $imageSource = $this->cellImagesByCoordinate[$coordinate];
-            $rawContents = true;
-        } elseif (isset($this->drawingsByCoordinate[$coordinate])) {
-            $imageSource = $this->drawingsByCoordinate[$coordinate];
-        } else {
-            // Gambar yang digeser sedikit dari selnya tetap dipakai bila hanya
-            // ada satu gambar di baris tersebut.
-            $rowDrawings = $this->drawingsByRow[$rowNumber] ?? [];
-            if (count($rowDrawings) === 1) {
-                $imageSource = $rowDrawings[0];
-            }
-        }
+        $source = $this->images->embeddedSourceAt($rowNumber);
+        $fromCellValue = false;
 
         // Tidak semua file menyematkan gambar sebagai drawing: hasil export dan
         // file buatan pengguna sering hanya berisi URL/path di kolom gambar.
-        if ($imageSource === null) {
+        if ($source === null) {
             $cellValue = $data['gambar'] ?? null;
             if (! $this->hasValue($cellValue) || ! is_string($cellValue)) {
                 return;
@@ -1850,30 +1513,31 @@ class ProductImport extends BaseImport implements SkipsUnknownSheets, WithColumn
             if ($cellValue === '') {
                 return;
             }
-            if (preg_match('/^=?DISPIMG\s*\(/i', $cellValue) === 1) {
+            if ($this->images->isWpsCellImageFormula($cellValue)) {
                 $this->recordWarning($rowNumber, 'Gambar dalam sel (format WPS DISPIMG) tidak dapat dibaca dari file. Salin gambar sebagai gambar biasa atau isi URL/path gambar.');
 
                 return;
             }
-            $imageSource = $cellValue;
-
             // Import ulang hasil export: produk sudah memakai gambar itu, jadi
             // tidak perlu mengunduh ulang (bisa ratusan URL sekaligus).
             if ($this->isExistingImageSource($product, $cellValue)) {
                 return;
             }
+            $source = $cellValue;
+            $fromCellValue = true;
         }
 
         try {
-            $path = $this->saveImage($imageSource, $rowNumber, $rawContents);
+            $contents = $fromCellValue
+                ? $this->images->contentsFromCellValue($source, $rowNumber)
+                : $this->images->contentsFromEmbedded($source, $rowNumber, is_string($source));
+            $path = $this->images->store($contents, $this->imageStoragePath, $rowNumber);
         } catch (Throwable $exception) {
             $this->recordWarning($rowNumber, 'Gambar tidak dapat diimpor: '.$exception->getMessage());
 
             return;
         }
-        if (! $path) {
-            throw new \RuntimeException("Gambar pada baris {$rowNumber} tidak dapat disimpan.");
-        }
+
         $image = ProductImageModel::query()->firstOrCreate(
             ['product_id' => $product->id, 'url' => $path],
             [

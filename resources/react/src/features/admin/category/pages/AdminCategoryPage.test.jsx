@@ -1,21 +1,35 @@
-import { describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+// @vitest-environment jsdom
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import AdminCategoryPage from "./AdminCategoryPage";
 
-const rows = [
-  { id: 1, name: "Pria", parentId: null, sortOrder: 10, isActive: true, imageUrl: "", productsCount: 4, raw: {} },
-  { id: 2, name: "Wanita", parentId: null, sortOrder: 20, isActive: true, imageUrl: "", productsCount: 2, raw: {} },
-  { id: 3, name: "Atasan Pria", parentId: 1, sortOrder: 10, isActive: true, imageUrl: "", productsCount: 1, raw: {} },
-];
+// jsdom di lingkungan ini tidak menyediakan localStorage yang berfungsi.
+beforeAll(() => {
+  const store = new Map();
+  Object.defineProperty(window, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key) => (store.has(key) ? store.get(key) : null),
+      setItem: (key, value) => store.set(key, String(value)),
+      removeItem: (key) => store.delete(key),
+      clear: () => store.clear(),
+    },
+  });
+});
 
-const updateCategory = vi.fn(async () => ({}));
+const rows = [
+  { id: 1, name: "Pria", parentId: null, sortOrder: 10, isActive: true, imageUrl: "/storage/pria.png", productsCount: 4, raw: {} },
+  { id: 2, name: "Wanita", parentId: null, sortOrder: 20, isActive: true, imageUrl: "", productsCount: 2, raw: {} },
+  { id: 3, name: "Atasan Pria", parentId: 1, sortOrder: 10, isActive: true, imageUrl: "/storage/atasan.png", productsCount: 1, raw: {} },
+  { id: 4, name: "Kemeja", parentId: 3, sortOrder: 10, isActive: true, imageUrl: "/storage/kemeja.png", productsCount: 1, raw: {} },
+];
 
 vi.mock("@/features/admin/category/services/categoryService", () => ({
   useCategories: () => ({ data: rows, isLoading: false, isFetching: false, error: null, refetch: () => {} }),
   useCreateCategory: () => ({ isPending: false, mutateAsync: async () => ({}) }),
   useUpdateCategory: () => ({ isPending: false, variables: null, mutateAsync: async () => ({}) }),
   useDeleteCategory: () => ({ isPending: false, mutateAsync: async () => ({}) }),
-  updateCategory: (...args) => updateCategory(...args),
 }));
 
 vi.mock("@/features/admin/notification/AdminActionTrackerContext", () => ({
@@ -37,52 +51,97 @@ vi.mock("@/shared/notifications/NotificationCenterContext", () => ({
   }),
 }));
 
-function dispatchDrag(element, type, clientY = 0) {
-  const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientY });
-  Object.defineProperty(event, "dataTransfer", {
-    value: { effectAllowed: "", dropEffect: "", setData: () => {} },
-  });
-  element.dispatchEvent(event);
+afterEach(() => cleanup());
+
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <AdminCategoryPage />
+    </MemoryRouter>,
+  );
 }
 
-describe("AdminCategoryPage — plotting", () => {
-  it("menampilkan tab plotting dan menyimpan urutan baru lewat drag & drop", async () => {
-    window.localStorage.setItem("panel.viewMode.admin-categories", "plotting");
-
-    render(<AdminCategoryPage />);
-
-    expect(screen.getByLabelText("Plotting kategori")).toBeTruthy();
-    expect(screen.getByText("Pria")).toBeTruthy();
-
-    const source = screen.getByText("Wanita").closest("li");
-    const target = screen.getByText("Pria").closest("li");
-    target.getBoundingClientRect = () => ({ top: 0, height: 100, bottom: 100, left: 0, right: 300, width: 300, x: 0, y: 0, toJSON: () => ({}) });
-
-    await act(async () => {
-      dispatchDrag(source, "dragstart");
-      dispatchDrag(target, "dragover", 5);
-      dispatchDrag(target, "drop", 5);
-    });
-
-    expect(updateCategory).toHaveBeenCalledWith(2, { parent_id: null, sort_order: 10 });
-    expect(updateCategory).toHaveBeenCalledWith(1, { parent_id: null, sort_order: 20 });
-  });
-
-  it("merender mode kartu tanpa error", () => {
+describe("AdminCategoryPage", () => {
+  it("mode kartu menampilkan container level 1 dengan carousel level 2 dan isi level 3", () => {
     window.localStorage.setItem("panel.viewMode.admin-categories", "grid");
 
-    render(<AdminCategoryPage />);
+    renderPage();
 
-    expect(screen.getAllByText("Level 1").length).toBeGreaterThan(0);
+    expect(screen.getByText("Pria")).toBeTruthy();
+    expect(screen.getByText("Atasan Pria")).toBeTruthy();
+    expect(screen.getByText("Kemeja")).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
+    // Grid menampilkan gambar semua level: L1 Pria, L2 Atasan Pria, L3 Kemeja.
+    expect(document.querySelectorAll("img")).toHaveLength(3);
   });
 
-  it("tidak menampilkan kolom ikon lagi pada mode daftar", () => {
+  it("mode daftar tidak lagi punya kolom ikon", () => {
     window.localStorage.setItem("panel.viewMode.admin-categories", "list");
 
-    render(<AdminCategoryPage />);
+    renderPage();
 
     expect(screen.queryByText("Ikon")).toBeNull();
-    expect(screen.getByText("Gambar")).toBeTruthy();
+    expect(screen.getByRole("table")).toBeTruthy();
+  });
+
+  it("tabel daftar hanya menampilkan gambar kategori level 3", () => {
+    window.localStorage.setItem("panel.viewMode.admin-categories", "list");
+
+    renderPage();
+
+    // Hanya Kemeja (level 3) yang punya thumbnail di kolom nama.
+    expect(document.querySelectorAll("img")).toHaveLength(1);
+  });
+
+  it("pencarian menyaring baris di sisi klien", async () => {
+    window.localStorage.setItem("panel.viewMode.admin-categories", "list");
+
+    renderPage();
+    const table = () => within(screen.getByRole("table"));
+    expect(table().queryByText("Kemeja")).toBeTruthy();
+
+    fireEvent.change(screen.getByPlaceholderText("Cari nama kategori"), { target: { value: "wanita" } });
+
+    await waitFor(() => expect(table().queryByText("Kemeja")).toBeNull());
+    expect(table().getAllByText("Wanita").length).toBeGreaterThan(0);
+  });
+
+  it("pencarian hanya menampilkan jalur level (induk + baris yang cocok)", async () => {
+    window.localStorage.setItem("panel.viewMode.admin-categories", "list");
+
+    renderPage();
+    const table = () => within(screen.getByRole("table"));
+
+    fireEvent.change(screen.getByPlaceholderText("Cari nama kategori"), { target: { value: "atasan" } });
+
+    // "Atasan Pria" (level 2) cocok: hanya jalur Pria / Atasan Pria yang tampil,
+    // anaknya (Kemeja) dan keluarga lain (Wanita) tidak ikut.
+    await waitFor(() => expect(table().queryByText("Kemeja")).toBeNull());
+    expect(table().queryByText("Wanita")).toBeNull();
+    expect(table().getAllByText("Pria", { exact: true }).length).toBeGreaterThan(0);
+    expect(table().getByText("Atasan Pria")).toBeTruthy();
+  });
+
+  it("pencarian pada level 3 menampilkan jalur lengkap level 1-3", async () => {
+    window.localStorage.setItem("panel.viewMode.admin-categories", "list");
+
+    renderPage();
+    const table = () => within(screen.getByRole("table"));
+
+    fireEvent.change(screen.getByPlaceholderText("Cari nama kategori"), { target: { value: "kemeja" } });
+
+    // Keluarga "Pria" ikut terbawa utuh: L1 Pria, L2 Atasan Pria, L3 Kemeja.
+    await waitFor(() => expect(table().queryByText("Wanita")).toBeNull());
+    expect(table().getAllByText("Pria", { exact: true }).length).toBeGreaterThan(0);
+    expect(table().getByText("Atasan Pria")).toBeTruthy();
+    expect(table().getByText("Kemeja")).toBeTruthy();
+  });
+
+  it("mode tampilan lama 'plotting' kembali ke daftar", () => {
+    window.localStorage.setItem("panel.viewMode.admin-categories", "plotting");
+
+    renderPage();
+
+    expect(screen.getByRole("table")).toBeTruthy();
   });
 });

@@ -5,6 +5,7 @@ import { FormActionDock, FormEditorFooter, FormEditorLayout } from "@/shared/com
 import { InlineActiveSwitch } from "@/shared/components/form/InlineActiveSwitch";
 import { FormField, inputClassName, textAreaClassName } from "@/shared/components/form/FormField";
 import { FormattedNumberInput } from "@/shared/components/form/FormattedNumberInput";
+import { QuantityInput } from "@/shared/components/form/QuantityInput";
 import { SearchableSelect } from "@/shared/components/form/SearchableSelect";
 import { validateFields, minimumNumber, required } from "@/core/utils/formValidation";
 import { ProductEditorTabs } from "@/features/seller/product/components/ProductEditorTabs";
@@ -503,6 +504,7 @@ export function SellerProductEditor({
               save={{ icon: product ? "save" : "add", label: product ? "Simpan" : "Tambah" }}
               disabled={createMutation.isPending || updateMutation.isPending || savingCosting || !formDirty}
               onDelete={product && onDelete ? () => onDelete(product) : undefined}
+              extraActions={product ? [{ icon: "add_box", label: "Stock / Restock", tone: "teal", onClick: () => openStock(values) }] : []}
             />
           }
         >
@@ -594,11 +596,11 @@ export function SellerProductEditor({
                       <FormField label="Harga" error={errors.price} required>
                         <FormattedNumberInput min="0" value={values.price} onChange={(value) => setField("price", value)} className={inputClassName} placeholder="0" />
                       </FormField>
-                      <FormField label="Stok Saat Ini" hint="Kelola stok di menu Stok (Persediaan).">
-                        <FormattedNumberInput min="0" value={values.stock} disabled className="cursor-not-allowed bg-slate-100 text-slate-500" placeholder="0" />
+                      <FormField label="Stok Saat Ini" hint={!product ? "Stok awal saat produk dibuat." : "Kelola stok di menu Stok (Persediaan)."}>
+                        <FormattedNumberInput min="0" value={values.stock} disabled={product} className={product ? "cursor-not-allowed bg-slate-100 text-slate-500" : inputClassName} placeholder="0" />
                       </FormField>
                       <FormField label="Stok Minimum" error={errors.minStock} hint="Pengingat restock.">
-                        <FormattedNumberInput min="0" value={values.minStock} onChange={(value) => setField("minStock", value)} className={inputClassName} placeholder="0" />
+                        <QuantityInput min="0" value={values.minStock} onChange={(value) => setField("minStock", value)} className={inputClassName} placeholder="0" ariaLabel="Stok minimum" />
                       </FormField>
                     </div>
                   ) : (

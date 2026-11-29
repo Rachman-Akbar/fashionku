@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import { useRawMaterialMovements } from "@/features/advanced/services/advancedMarketplaceService";
 
 const MOVEMENT_LABELS = {
@@ -12,17 +13,8 @@ function number(value, digits = 4) {
   return new Intl.NumberFormat("id-ID", { maximumFractionDigits: digits }).format(Number(value || 0));
 }
 
-function money(value) {
-  return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Number(value || 0));
-}
-
-/**
- * Riwayat pergerakan stok satu bahan baku. Dipakai tab "Riwayat Stok" pada
- * halaman Bahan Baku, sekaligus halaman tujuan tombol Riwayat di menu Stock.
- */
 export function MaterialStockHistory({ materialId }) {
-  // Filter dikirim ke server (raw_material_id) supaya halaman ini tidak
-  // bergantung pada 100 baris pertama semua bahan baku.
+  const navigate = useNavigate();
   const movements = useRawMaterialMovements({ per_page: 100, ...(materialId ? { raw_material_id: materialId } : {}) });
 
   const rows = useMemo(() => {
@@ -43,50 +35,51 @@ export function MaterialStockHistory({ materialId }) {
     return <p className="text-sm text-slate-500">Belum ada riwayat pergerakan stok untuk bahan baku ini.</p>;
   }
 
+  const goToDetail = (row) => {
+    // Jika pergerakan terkait penjualan/order, buka halaman detail order
+    if (row.reference_type === "order" || row.reference_type === "sale" || row.reference_type === "penjualan") {
+      navigate(`/orders/${row.reference_number || ""}`);
+      return;
+    }
+    // Jika terkait stok, buka halaman stok
+    navigate(`/admin/stock`);
+  };
+
   return (
     <div className="space-y-3">
-      {rows.map((row) => {
-        const delta = Number(row.quantity_delta || 0);
-
-        return (
-          <div key={row.id} className="rounded-xl border border-slate-200 bg-white p-4">
-            <div className="mb-3 grid gap-3 sm:grid-cols-4">
-              <div>
-                <p className="text-xs font-black uppercase tracking-wide text-slate-400">Tanggal</p>
-                <p className="font-medium text-slate-900">{row.occurred_at ? new Date(row.occurred_at).toLocaleString("id-ID") : "-"}</p>
-              </div>
-              <div>
-                <p className="text-xs font-black uppercase tracking-wide text-slate-400">Jenis</p>
-                <p className="font-medium capitalize text-slate-700">{MOVEMENT_LABELS[row.type] || row.type || "-"}</p>
-              </div>
-              <div>
-                <p className="text-xs font-black uppercase tracking-wide text-slate-400">Perubahan</p>
-                <p className={delta < 0 ? "font-bold text-red-600" : "font-bold text-emerald-700"}>{delta > 0 ? "+" : ""}{number(delta)}</p>
-              </div>
-              <div>
-                <p className="text-xs font-black uppercase tracking-wide text-slate-400">Saldo</p>
-                <p className="font-medium text-slate-700">{number(row.balance_after)}</p>
-              </div>
-            </div>
-            <div className="border-t border-slate-200 pt-3">
-              <div className="grid gap-2 sm:grid-cols-4">
-                <div>
-                  <p className="text-xs font-black uppercase tracking-wide text-slate-400">Biaya/Satuan</p>
-                  <p className="font-semibold text-slate-700">{row.unit_cost != null ? money(row.unit_cost) : "-"}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-black uppercase tracking-wide text-slate-400">Referensi</p>
-                  <p className="font-semibold text-slate-700">{row.reference_number || "-"}</p>
-                </div>
-                <div className="sm:col-span-2">
-                  <p className="text-xs font-black uppercase tracking-wide text-slate-400">Catatan</p>
-                  <p className="text-slate-600">{row.notes || "-"}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      })}
+      <div className="max-h-[45vh] overflow-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="sticky top-0 z-10 bg-slate-100 text-xs font-extrabold text-slate-600">
+            <tr>
+              <th className="px-3 py-2 whitespace-nowrap">Tanggal</th>
+              <th className="px-3 py-2 whitespace-nowrap">Tipe</th>
+              <th className="px-3 py-2 text-right whitespace-nowrap">Perubahan</th>
+              <th className="px-3 py-2 text-right whitespace-nowrap">Saldo</th>
+              <th className="px-3 py-2 whitespace-nowrap">Referensi</th>
+              <th className="px-3 py-2 whitespace-nowrap">Catatan</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 bg-white">
+            {rows.map((row) => {
+              const delta = Number(row.quantity_delta || 0);
+              return (
+                <tr
+                  key={row.id}
+                  onClick={() => goToDetail(row)}
+                  className="cursor-pointer hover:bg-slate-50"
+                >
+                  <td className="whitespace-nowrap px-3 py-2 text-xs text-slate-600">{row.occurred_at ? new Date(row.occurred_at).toLocaleString("id-ID") : "-"}</td>
+                  <td className="px-3 py-2 text-xs font-bold text-slate-700">{MOVEMENT_LABELS[row.type] || row.type || "-"}</td>
+                  <td className={`px-3 py-2 text-right text-sm font-extrabold ${delta < 0 ? "text-red-600" : "text-emerald-700"}`}>{delta > 0 ? "+" : ""}{number(delta)}</td>
+                  <td className="px-3 py-2 text-right text-sm font-bold text-slate-700">{number(row.balance_after)}</td>
+                  <td className="px-3 py-2 text-xs text-slate-500">{row.reference_number || "-"}</td>
+                  <td className="max-w-[220px] truncate px-3 py-2 text-xs text-slate-500" title={row.notes || ""}>{row.notes || "-"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

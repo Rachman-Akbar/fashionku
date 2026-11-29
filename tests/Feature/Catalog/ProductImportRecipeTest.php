@@ -380,8 +380,8 @@ class ProductImportRecipeTest extends TestCase
             $import->selectImportSheets(['template_produk_umum', 'template_impor']);
             Excel::import($import, $workbookPath);
 
-            $this->assertArrayHasKey('B2', $import->drawingsByCoordinate);
-            $this->assertArrayHasKey('B3', $import->drawingsByCoordinate);
+            $this->assertContains('B2', $import->drawingCoordinates);
+            $this->assertContains('B3', $import->drawingCoordinates);
             $this->assertSame(0, $import->getFailedCount(), json_encode($import->getErrors()));
             $product = DB::table('products')->where('name', 'Produk Gambar')->first();
             $images = DB::table('product_images')->where('product_id', $product->id)->get();

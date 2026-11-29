@@ -9,10 +9,18 @@ use App\Domains\Shared\Excel\Application\Exports\BaseExport;
 use App\Domains\Shared\Excel\Application\Imports\BaseImport;
 use App\Domains\Shared\Excel\Application\Templates\BaseTemplateExport;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
+use Maatwebsite\Excel\Columns\Image as ImageColumn;
+use Maatwebsite\Excel\Concerns\Importable;
+use Maatwebsite\Excel\Concerns\WithColumns;
+use Maatwebsite\Excel\Concerns\WithEvents;
+use Maatwebsite\Excel\Events\AfterImport;
+use Maatwebsite\Excel\Events\BeforeImport;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 
-class RawMaterialImport extends BaseImport
+class RawMaterialImport extends BaseImport implements WithColumns, WithEvents
 {
-    use \Maatwebsite\Excel\Concerns\Importable;
+    use Importable;
 
     protected string $modelClass = RawMaterialModel::class;
     protected string $uniqueKey = 'kode_bahan';
@@ -20,6 +28,8 @@ class RawMaterialImport extends BaseImport
     protected int $imageColumnIndex = 1;
     protected string $imagePathColumn = 'image';
     protected string $imageStoragePath = 'raw-materials/imports';
+
+    public $spreadsheet;
 
     public function model(): string
     {
@@ -39,7 +49,7 @@ class RawMaterialImport extends BaseImport
     public function rules(): array
     {
         return [
-            'kode_bahan' => 'required|string|max:100|unique:raw_materials,code',
+            'kode_bahan' => 'required|string|max:100',
             'nama' => 'required|string|max:255',
             'satuan' => 'required|string|max:50',
             'stok_awal' => 'nullable|numeric|min:0',
@@ -66,6 +76,32 @@ class RawMaterialImport extends BaseImport
         }
 
         return $errors;
+    }
+
+    public function columns(): array
+    {
+        return ['image' => ImageColumn::make('image')];
+    }
+
+    public function registerEvents(): array
+    {
+        return [
+            BeforeImport::class => function (BeforeImport $event): void {
+                $import = $event->getConcernable();
+                if ($import instanceof self) {
+                    $import->spreadsheet = $event->getReader()->getDelegate();
+                }
+            },
+            AfterImport::class => function (): void {
+                // No-op: rows processed via BaseImport::collection()
+            },
+        ];
+    }
+
+    public function setWorkbookPath(string $workbookPath): void
+    {
+        // Kompatibilitas dengan ExcelController yang memanggil setWorkbookPath
+        // agar gambar tersemat dalam sel terbaca oleh PhpSpreadsheet.
     }
 
     protected function preparePayload(array $data, $existing = null): array
@@ -123,14 +159,14 @@ class RawMaterialImport extends BaseImport
             if ($drawing instanceof \PhpOffice\PhpSpreadsheet\Worksheet\MemoryDrawing) {
                 $content = $drawing->getImageResource();
                 if ($content) {
-                    \Illuminate\Support\Facades\Storage::disk('public')->put($path, $content);
+                    Storage::disk('public')->put($path, $content);
                     return $path;
                 }
             } else {
                 $sourcePath = $drawing->getPath();
                 if ($sourcePath && file_exists($sourcePath)) {
                     $content = file_get_contents($sourcePath);
-                    \Illuminate\Support\Facades\Storage::disk('public')->put($path, $content);
+                    Storage::disk('public')->put($path, $content);
                     return $path;
                 }
             }

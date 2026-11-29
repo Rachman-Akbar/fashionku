@@ -286,21 +286,34 @@ export function useColumnVisibility(columns = [], key = "") {
   }, [sanitize, visibleKeys]);
 
   /**
-   * Pindahkan satu kolom (boleh kolom yang sedang disembunyikan) ke posisi
-   * kolom lain. Dipakai drag & drop di dropdown "Pilih kolom" maupun di header
-   * tabel, sehingga keduanya selalu memakai urutan yang sama.
+   * Pindahkan satu atau lebih kolom (boleh kolom yang sedang disembunyikan) ke
+   * posisi kolom lain. Dipakai drag & drop di dropdown "Pilih kolom" maupun di
+   * header tabel, sehingga keduanya selalu memakai urutan yang sama.
    */
-  const moveColumn = useCallback((sourceKey, targetKey) => {
-    const source = String(sourceKey || "");
+  const moveColumn = useCallback((sourceKeys, targetKey) => {
+    const sources = Array.isArray(sourceKeys) ? sourceKeys.filter(String) : [sourceKeys].filter(String);
     const target = String(targetKey || "");
-    if (!source || !target || source === target) return;
+    if (!target || !sources.length || sources.includes(target)) return;
     setFullOrder((current) => {
-      if (!current.includes(source)) return current;
+      if (!sources.every((source) => current.includes(source))) return current;
       const next = [...current];
-      next.splice(next.indexOf(source), 1);
+      // Hapus semua sumber dari belakang ke depan agar indeks tidak bergeser
+      const sortedSources = [...sources].sort((a, b) => current.indexOf(b) - current.indexOf(a));
+      let removedAny = false;
+      sortedSources.forEach((source) => {
+        const idx = current.indexOf(source);
+        if (idx >= 0) {
+          next.splice(idx, 1);
+          removedAny = true;
+        }
+      });
+      if (!removedAny) return current;
       const targetIndex = next.indexOf(target);
-      if (targetIndex < 0) next.push(source);
-      else next.splice(targetIndex, 0, source);
+      if (targetIndex < 0) {
+        next.push(...sources);
+      } else {
+        next.splice(targetIndex, 0, ...sources);
+      }
       return equalKeys(current, next) ? current : next;
     });
   }, []);

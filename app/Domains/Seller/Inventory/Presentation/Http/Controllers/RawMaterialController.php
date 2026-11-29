@@ -73,6 +73,7 @@ final class RawMaterialController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'image' => ['nullable', 'string', 'max:255'],
             'unit' => ['required', 'string', 'max:50'],
+            'stock' => ['nullable', 'numeric', 'min:0'],
             'minimum_stock' => ['nullable', 'numeric', 'min:0'],
             'average_cost' => ['nullable', 'numeric', 'min:0'],
             'is_active' => ['nullable', 'boolean'],

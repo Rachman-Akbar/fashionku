@@ -1,16 +1,19 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ActionIconButton } from "@/shared/components/crud/ActionIconButton";
 import { cn } from "@/shared/utils/utils";
 
 export const ColumnVisibilityMenu = memo(function ColumnVisibilityMenu({ columns = [], visibleKeys = [], onToggle, onShowAll, onReset, onApplyDefault, onMoveColumn, selectionEnabled = false, selectedCount = 0, onToggleSelection }) {
-const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const [dragKey, setDragKey] = useState("");
   const [dropKey, setDropKey] = useState("");
+  const [selectedKeys, setSelectedKeys] = useState(new Set());
   const [defaultApplied, setDefaultApplied] = useState(false);
   const [defaultApplying, setDefaultApplying] = useState(false);
+  const defaultTimerRef = useRef(null);
+  const lastClickedRef = useRef("");
 
   const rootRef = useRef(null);
   const menuRef = useRef(null);
@@ -20,6 +23,46 @@ const [open, setOpen] = useState(false);
   const normalizedQuery = query.trim().toLowerCase();
   const orderedColumns = selectableColumns.filter((column) => column && column.key);
   const filteredColumns = normalizedQuery ? orderedColumns.filter((column) => String(column.label).toLowerCase().includes(normalizedQuery)) : orderedColumns;
+  const hasMultiSelection = selectedKeys.size > 1;
+  const dragSources = hasMultiSelection ? [...selectedKeys] : (dragKey ? [dragKey] : []);
+
+  const toggleSelect = useCallback((key, metaKey, shiftKey) => {
+    if (!onMoveColumn) return;
+    if (metaKey) {
+      // Ctrl/Cmd: toggle satu kolom
+      setSelectedKeys((current) => {
+        const next = new Set(current);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      });
+      lastClickedRef.current = key;
+    } else if (shiftKey && lastClickedRef.current) {
+      // Shift: rentang dari lastClicked ke key
+      setSelectedKeys((current) => {
+        const next = new Set(current);
+        const allKeys = orderedColumns.map((c) => c.key);
+        const from = allKeys.indexOf(lastClickedRef.current);
+        const to = allKeys.indexOf(key);
+        if (from >= 0 && to >= 0) {
+          const [start, end] = from < to ? [from, to] : [to, from];
+          for (let i = start; i <= end; i++) next.add(allKeys[i]);
+        } else {
+          next.add(key);
+        }
+        return next;
+      });
+      lastClickedRef.current = key;
+    } else {
+      setSelectedKeys(new Set([key]));
+      lastClickedRef.current = key;
+    }
+  }, [onMoveColumn, orderedColumns]);
+
+  const clearSelection = useCallback(() => {
+    setSelectedKeys(new Set());
+    lastClickedRef.current = "";
+  }, []);
 
   const handleApplyDefault = async () => {
     if (!onApplyDefault || defaultApplying) return;
@@ -27,7 +70,8 @@ const [open, setOpen] = useState(false);
     try {
       await onApplyDefault();
       setDefaultApplied(true);
-      setTimeout(() => setDefaultApplied(false), 2000);
+      if (defaultTimerRef.current) clearTimeout(defaultTimerRef.current);
+      defaultTimerRef.current = setTimeout(() => setDefaultApplied(false), 2000);
     } finally {
       setDefaultApplying(false);
     }
@@ -55,6 +99,7 @@ const [open, setOpen] = useState(false);
       setOpen(false);
       setDragKey("");
       setDropKey("");
+      clearSelection();
     };
 
     const escape = (event) => {
@@ -62,6 +107,7 @@ const [open, setOpen] = useState(false);
         setOpen(false);
         setDragKey("");
         setDropKey("");
+        clearSelection();
       }
     };
 
@@ -76,8 +122,9 @@ const [open, setOpen] = useState(false);
       window.removeEventListener("keydown", escape);
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
+      if (defaultTimerRef.current) clearTimeout(defaultTimerRef.current);
     };
-  }, [open]);
+  }, [open, clearSelection]);
 
   if (!hasColumns && !onToggleSelection) return null;
 
@@ -132,18 +179,27 @@ const [open, setOpen] = useState(false);
               </div>
               <div className="max-h-80 overflow-y-auto p-2">
                 {filteredColumns.length ? filteredColumns.map((column) => {
-                  const dragging = dragKey === column.key;
-                  const dropTarget = dropKey === column.key && !dragging;
+                  const isDragging = dragKey === column.key || dragSources.includes(column.key);
+                  const isDropTarget = dropKey === column.key && !dragSources.includes(column.key);
+                  const isSelected = selectedKeys.has(column.key);
+                  const isVisible = visibleSet.has(column.key);
+                  const onMouseDown = (event) => {
+                    if (!onMoveColumn) return;
+                    if (event.button !== 0) return;
+                    toggleSelect(column.key, event.ctrlKey || event.metaKey, event.shiftKey);
+                  };
                   return (
                     <div
                       key={column.key}
                       draggable={Boolean(onMoveColumn)}
+                      onMouseDown={onMouseDown}
                       onDragStart={(event) => {
                         if (!onMoveColumn) return;
                         setDragKey(column.key);
                         setDropKey(column.key);
+                        const sources = hasMultiSelection ? [...selectedKeys] : [column.key];
                         event.dataTransfer.effectAllowed = "move";
-                        event.dataTransfer.setData("text/plain", column.key);
+                        event.dataTransfer.setData("text/plain", JSON.stringify(sources));
                       }}
                       onDragOver={(event) => {
                         if (!onMoveColumn) return;
@@ -154,21 +210,31 @@ const [open, setOpen] = useState(false);
                       onDrop={(event) => {
                         if (!onMoveColumn) return;
                         event.preventDefault();
-                        const source = event.dataTransfer.getData("text/plain") || dragKey;
-                        onMoveColumn(source, column.key);
+                        const data = event.dataTransfer.getData("text/plain");
+                        let sources = [];
+                        try {
+                          sources = JSON.parse(data);
+                        } catch {
+                          sources = [dragKey || column.key];
+                        }
+                        if (!Array.isArray(sources) || !sources.length) sources = [column.key];
+                        onMoveColumn(sources, column.key);
                         setDragKey("");
                         setDropKey("");
+                        clearSelection();
                       }}
                       onDragEnd={() => {
                         setDragKey("");
                         setDropKey("");
+                        clearSelection();
                       }}
-                      title={onMoveColumn ? "Seret untuk mengubah urutan kolom" : undefined}
+                      title={onMoveColumn ? "Seret ikon titik-titik untuk mengubah urutan kolom tabel (Ctrl/Shift klik untuk banyak kolom)." : undefined}
                       className={cn(
-                        "flex select-none items-center gap-1 px-1 py-1.5 transition-colors",
-                        dropTarget && "bg-emerald-50 ring-1 ring-inset ring-emerald-200",
-                        !dropTarget && "hover:bg-slate-50",
-                        dragging && "opacity-40",
+                        "flex select-none items-center gap-1 px-1 py-1.5 transition-colors cursor-default",
+                        isDropTarget && "bg-emerald-50 ring-1 ring-inset ring-emerald-200",
+                        !isDropTarget && "hover:bg-slate-50",
+                        isDragging && "opacity-40",
+                        isSelected && "bg-emerald-100 border-l-2 border-l-emerald-600",
                       )}
                     >
                       {onMoveColumn ? (
@@ -176,25 +242,40 @@ const [open, setOpen] = useState(false);
                           className="flex h-7 w-5 shrink-0 cursor-grab items-center justify-center text-slate-300 active:cursor-grabbing"
                           aria-hidden="true"
                         >
-                          <span className="material-symbols-outlined text-[16px] leading-none">drag_indicator</span>
+                          <span className="material-symbols-outlined text-[16px] leading-none">{hasMultiSelection ? "drag_indicator" : "drag_indicator"}</span>
+                          {hasMultiSelection ? <span className="absolute -top-2 -right-2 h-5 w-5 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center">{selectedKeys.size}</span> : null}
                         </span>
                       ) : null}
-                      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-0.5 text-sm text-slate-700">
+                      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-0.5 text-sm text-slate-700" onMouseDown={onMouseDown}>
                         <input
                           type="checkbox"
-                          checked={visibleSet.has(column.key)}
-                          onChange={() => onToggle?.(column.key)}
+                          checked={isSelected}
+                          onChange={() => toggleSelect(column.key, false, false)}
                           className="h-4 w-4 shrink-0 accent-emerald-600"
                         />
                         <span className="min-w-0 flex-1 truncate">{column.label}</span>
+                        {!isSelected && isVisible ? (
+                          <span className="material-symbols-outlined text-[12px] text-slate-400">check_circle</span>
+                        ) : null}
                       </label>
+                      <input
+                        type="checkbox"
+                        checked={isVisible}
+                        onChange={() => onToggle?.(column.key)}
+                        className="sr-only peer"
+                        aria-label={`Tampilkan ${column.label}`}
+                      />
                     </div>
                   );
                 }) : (
                   <p className="px-2 py-6 text-center text-xs font-semibold text-slate-400">Kolom tidak ditemukan.</p>
                 )}
               </div>
-              {onMoveColumn ? <p className="border-t border-slate-100 px-3 py-2 text-[11px] font-semibold text-slate-500">Seret ikon titik-titik untuk mengubah urutan kolom tabel.</p> : null}
+              {onMoveColumn ? (
+                <p className="border-t border-slate-100 px-3 py-2 text-[11px] font-semibold text-slate-500">
+                  Seret ikon titik-titik untuk mengubah urutan. Tekan Ctrl/Cmd klik untuk banyak kolom, lalu seret sekaligus.
+                </p>
+              ) : null}
               {onApplyDefault ? (
                 <div className="border-t border-slate-100 p-2">
                   <button

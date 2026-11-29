@@ -28,6 +28,7 @@ export function DataViewHeader({
   className,
   theadClassName = "bg-slate-100 text-xs uppercase tracking-wide text-slate-600",
 }) {
+  const { dragKeys = [], dropKey = "" } = resize;
   const cellWidth = (column) => {
     if (getColumnStyle) return getColumnStyle(column.key);
     return {
@@ -86,14 +87,13 @@ export function DataViewHeader({
                     onClearAllFilters={filter.resetAll}
                     onResetSort={sort.reset}
                     options={filter.config?.[column.key]?.options || []}
-                    headerProps={getHeaderProps?.(column.key)}
+                    headerProps={getHeaderProps?.(column.key, true)}
                     columnKey={column.key}
                     columnStyle={cellWidth(column)}
                     onResizeStart={resize.onStart}
                     onResetWidth={resize.onReset}
-                    dragging={resize.dragKey === column.key}
-                    dropTarget={resize.dropKey === column.key}
-                    className="border-b border-slate-200 py-2.5"
+                    dragging={dragKeys.includes(column.key)}
+                    dropTarget={dropKey === column.key && !dragKeys.includes(column.key)}
                   />
                 );
               })}

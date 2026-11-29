@@ -22,6 +22,7 @@ export function ExcelActionButtons({
   allowImport = true,
   allowExport = true,
   allowDelete = true,
+  extraItems = [],
 }) {
   const center = useNotificationCenter();
   const [deleteConfirm, setDeleteConfirm] = useState(null);
@@ -95,6 +96,7 @@ export function ExcelActionButtons({
   };
 
   const actionItems = [
+    ...(Array.isArray(extraItems) ? extraItems : []),
     allowImport && { key: "import", icon: "upload_file", label: "Import Excel", onClick: handleImport },
     allowExport && {
       key: "export",

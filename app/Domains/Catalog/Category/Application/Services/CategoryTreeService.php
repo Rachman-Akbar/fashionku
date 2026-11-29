@@ -143,13 +143,9 @@ final class CategoryTreeService
             }
 
             if ($level === count(array_filter($levels, fn (string $value): bool => $value !== '')) && $attributes !== []) {
+                // Semua level kategori boleh punya gambar (batasan lama yang
+                // hanya mengizinkan level 3 sudah dihapus dari skema).
                 $payload = $attributes;
-
-                // Constraint database: hanya level 3 yang boleh menyimpan media.
-                if ($level < self::MAX_LEVEL) {
-                    $payload['image_url'] = null;
-                }
-
                 $payload['updated_by'] = auth()->id();
                 $category->forceFill($payload)->save();
             }

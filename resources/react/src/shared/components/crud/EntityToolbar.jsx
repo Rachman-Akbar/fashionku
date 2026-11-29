@@ -22,6 +22,10 @@ export const EntityToolbar = memo(function EntityToolbar({
   refreshing = false,
   createLabel = "Tambah Data",
   placeholder = "Klik \"enter\" untuk mencari",
+  // Pencarian langsung saat mengetik (dipakai halaman yang memfilter di sisi
+  // klien). Default tetap "enter" agar halaman lain yang mencari ke server
+  // tidak menembak API pada setiap ketukan.
+  liveSearch = false,
   totalCount,
   totalTitle = "",
   filters,
@@ -101,7 +105,13 @@ export const EntityToolbar = memo(function EntityToolbar({
         <form onSubmit={submitSearch} className="flex min-w-[180px] flex-1 items-center gap-[5px]">
           <div className="flex h-9 min-w-0 flex-1 items-center rounded-[10px] bg-slate-50 px-3 ring-1 ring-inset ring-slate-200 focus-within:bg-white focus-within:ring-emerald-500">
             <span className="material-symbols-outlined shrink-0 text-[19px] text-slate-400">search</span>
-            <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={placeholder} className="h-9 min-w-0 flex-1 bg-transparent px-2 text-sm outline-none" />
+            <input
+              value={draft}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                if (liveSearch) onQueryChange?.(event.target.value.trim());
+              }}
+              placeholder={placeholder} className="h-9 min-w-0 flex-1 bg-transparent px-2 text-sm outline-none" />
             {draft ? (
               <button type="button" onClick={clearSearch} className="flex h-8 w-8 items-center justify-center text-slate-400 hover:text-slate-700" aria-label="Hapus pencarian">
                 <span className="material-symbols-outlined text-[18px]">close</span>

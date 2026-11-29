@@ -81,6 +81,7 @@ final class RawMaterialService
                 'code' => $code,
                 'name' => trim((string) $data['name']),
                 'unit' => trim((string) ($data['unit'] ?? 'pcs')),
+                'stock' => max(0, (float) ($data['stock'] ?? 0)),
                 'minimum_stock' => max(0, (float) ($data['minimum_stock'] ?? 0)),
                 'average_cost' => $newAverageCost,
                 'is_active' => $data['is_active'] ?? true,

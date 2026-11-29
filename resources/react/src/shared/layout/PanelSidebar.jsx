@@ -10,6 +10,7 @@ const GROUP_ICONS = {
   Finance: "account_balance_wallet",
   Toko: "store",
   Operasional: "event_note",
+  Laporan: "assessment",
   "Master Data": "database",
   Bantuan: "support_agent",
   Manajemen: "admin_panel_settings",
@@ -145,7 +146,7 @@ export const PanelSidebar = memo(function PanelSidebar({
           <div aria-hidden className="h-[77px] shrink-0 border-b border-white/10" />
         )}
 
-        <nav className="relative flex-1 space-y-1.5 overflow-y-auto px-3 py-4 [scrollbar-width:thin]">
+        <nav className="relative flex flex-1 flex-col items-center gap-1.5 overflow-y-auto px-4 py-4 [scrollbar-gutter:stable_both-edges] [scrollbar-width:thin]">
           {showHomeLink && dashboard ? (
             <button
               type="button"
@@ -190,8 +191,8 @@ export const PanelSidebar = memo(function PanelSidebar({
         </nav>
 
         {pinnedItems.length ? (
-          <div className="relative border-t border-white/10 px-3 py-3">
-            <div className="space-y-1.5">
+          <div className="relative border-t border-white/10 px-4 py-3">
+            <div className="flex flex-col items-center gap-1.5">
               {pinnedItems.map((item) => {
                 const active = activeParentId === item.href;
                 return (
@@ -217,7 +218,7 @@ export const PanelSidebar = memo(function PanelSidebar({
         ) : null}
 
         {showMarketplaceLink ? (
-          <div className="relative border-t border-white/10 p-2">
+          <div className="relative flex justify-center border-t border-white/10 p-2">
             <Link
               to="/"
               onMouseEnter={(event) => showTip(event, "Kembali ke Marketplace")}

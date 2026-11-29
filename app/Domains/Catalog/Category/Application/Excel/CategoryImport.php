@@ -7,19 +7,36 @@ namespace App\Domains\Catalog\Category\Application\Excel;
 use App\Domains\Catalog\Category\Application\Services\CategoryTreeService;
 use App\Domains\Catalog\Category\Infrastructure\Persistence\Models\CategoryModel;
 use App\Domains\Shared\Excel\Application\Imports\BaseImport;
+use App\Domains\Shared\Excel\Application\Services\SheetImageExtractor;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
+use Maatwebsite\Excel\Columns\Image as ImageColumn;
 use Maatwebsite\Excel\Concerns\Importable;
 use Maatwebsite\Excel\Concerns\SkipsUnknownSheets;
+use Maatwebsite\Excel\Concerns\ToCollection;
+use Maatwebsite\Excel\Concerns\WithColumns;
 use Maatwebsite\Excel\Concerns\WithEvents;
+use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 use Maatwebsite\Excel\Events\BeforeImport;
-use PhpOffice\PhpSpreadsheet\Worksheet\MemoryDrawing;
 use Throwable;
 
-class CategoryImport extends BaseImport implements SkipsUnknownSheets, WithEvents, WithMultipleSheets
+/**
+ * Sheet pembaca data kategori. Dipisahkan dari CategoryImport supaya deklarasi
+ * WithColumns (untuk memuat gambar) tidak mengubah cara heading row dibaca.
+ */
+final class CategoryTemplateSheet implements ToCollection, WithHeadingRow
+{
+    public function __construct(private CategoryImport $import) {}
+
+    public function collection(Collection $rows): void
+    {
+        $this->import->collection($rows);
+    }
+}
+
+class CategoryImport extends BaseImport implements SkipsUnknownSheets, WithColumns, WithEvents, WithMultipleSheets
 {
     use Importable;
 
@@ -29,6 +46,7 @@ class CategoryImport extends BaseImport implements SkipsUnknownSheets, WithEvent
 
     protected bool $extractImages = true;
 
+    /** Fallback kolom gambar (D) bila heading 'image_url' tidak ditemukan. */
     protected int $imageColumnIndex = 3;
 
     protected string $imagePathColumn = 'image_url';
@@ -36,6 +54,16 @@ class CategoryImport extends BaseImport implements SkipsUnknownSheets, WithEvent
     protected string $imageStoragePath = 'categories/imports';
 
     public $spreadsheet;
+
+    private SheetImageExtractor $images;
+
+    /** Peringatan non-fatal, mis. gambar yang gagal dibaca. */
+    private array $warnings = [];
+
+    public function __construct()
+    {
+        $this->images = new SheetImageExtractor;
+    }
 
     public function model(): string
     {
@@ -53,16 +81,32 @@ class CategoryImport extends BaseImport implements SkipsUnknownSheets, WithEvent
     }
 
     /**
-     * Hanya sheet pertama (template) yang diproses; sheet contoh & penjelasan diabaikan.
+     * Deklarasi kolom gambar wajib ada agar Maatwebsite memuat drawing
+     * (di luar mode read-only). Nilai gambar sendiri dibaca langsung dari
+     * PhpSpreadsheet melalui SheetImageExtractor.
+     */
+    public function columns(): array
+    {
+        return ['image_url' => ImageColumn::make('image_url')];
+    }
+
+    /**
+     * Hanya sheet pertama (template) yang diproses; sheet contoh & penjelasan
+     * diabaikan.
      */
     public function sheets(): array
     {
-        return [0 => $this];
+        return [0 => new CategoryTemplateSheet($this)];
     }
 
     public function onUnknownSheet(string|int $sheetName): void
     {
         // Abaikan sheet contoh import / penjelasan kolom.
+    }
+
+    public function setWorkbookPath(string $workbookPath): void
+    {
+        $this->images->setWorkbookPath($workbookPath);
     }
 
     public function registerEvents(): array
@@ -72,9 +116,20 @@ class CategoryImport extends BaseImport implements SkipsUnknownSheets, WithEvent
                 $import = $event->getConcernable();
                 if ($import instanceof self) {
                     $import->spreadsheet = $event->getReader()->getDelegate();
+                    $import->indexDrawings();
                 }
             },
         ];
+    }
+
+    public function indexDrawings(): void
+    {
+        if (! $this->spreadsheet) {
+            return;
+        }
+
+        $sheet = $this->spreadsheet->getSheet(0);
+        $this->imageColumnIndex = $this->images->index($sheet, $this->imageColumnIndex);
     }
 
     public function rules(): array
@@ -125,12 +180,9 @@ class CategoryImport extends BaseImport implements SkipsUnknownSheets, WithEvent
                         'is_visible_in_menu' => $this->parseBoolean($data['visible_in_menu'] ?? true),
                     ];
 
-                    if ($this->extractImages) {
-                        $this->extractAndSaveImage($rowNumber, $payload);
-                    }
-
-                    if (! empty($data['image_url']) && is_string($data['image_url'])) {
-                        $payload['image_url'] = $data['image_url'];
+                    $imagePath = $this->resolveImage($rowNumber, $data, $service, $levels);
+                    if ($imagePath !== null) {
+                        $payload['image_url'] = $imagePath;
                     }
 
                     $service->resolveOrCreate($levels, $payload);
@@ -147,6 +199,87 @@ class CategoryImport extends BaseImport implements SkipsUnknownSheets, WithEvent
                 Log::warning("Category import row {$rowNumber}: ".$exception->getMessage());
             }
         }
+    }
+
+    /**
+     * Ambil gambar untuk satu baris: drawing tersemat, gambar dalam sel WPS,
+     * atau nilai sel `image_url` (URL/path storage).
+     */
+    private function resolveImage(int $rowNumber, array $data, CategoryTreeService $service, array $levels): ?string
+    {
+        if (! $this->extractImages) {
+            return null;
+        }
+
+        $source = $this->images->embeddedSourceAt($rowNumber);
+        $fromCellValue = false;
+
+        if ($source === null) {
+            $cellValue = $data['image_url'] ?? null;
+            if (! is_string($cellValue) || trim($cellValue) === '') {
+                return null;
+            }
+            $cellValue = trim($cellValue);
+            if ($this->images->isWpsCellImageFormula($cellValue)) {
+                $this->recordWarning($rowNumber, 'Gambar dalam sel (format WPS DISPIMG) tidak dapat dibaca. Salin gambar sebagai gambar biasa atau isi URL/path gambar.');
+
+                return null;
+            }
+
+            // Import ulang hasil export: kategori sudah memakai gambar itu.
+            $existing = $service->findPath($levels);
+            if ($existing && $this->isSameImage((string) $existing->image_url, $cellValue)) {
+                return null;
+            }
+
+            $source = $cellValue;
+            $fromCellValue = true;
+        }
+
+        try {
+            $contents = $fromCellValue
+                ? $this->images->contentsFromCellValue($source, $rowNumber)
+                : $this->images->contentsFromEmbedded($source, $rowNumber, is_string($source));
+
+            // Gambar yang isinya sama dengan gambar kategori saat ini tidak
+            // perlu disimpan ulang (mis. export lalu import ulang).
+            $existing = $service->findPath($levels);
+            $current = $existing ? $this->images->storedContents((string) $existing->image_url) : null;
+            if ($current !== null && hash_equals(hash('sha256', $current), hash('sha256', $contents))) {
+                return null;
+            }
+
+            return $this->images->store($contents, $this->imageStoragePath, $rowNumber);
+        } catch (Throwable $exception) {
+            $this->recordWarning($rowNumber, 'Gambar tidak dapat diimpor: '.$exception->getMessage());
+
+            return null;
+        }
+    }
+
+    private function isSameImage(string $storedPath, string $cellValue): bool
+    {
+        $storedPath = trim($storedPath);
+        if ($storedPath === '') {
+            return false;
+        }
+
+        return $storedPath === $cellValue
+            || url('storage/'.ltrim($storedPath, '/')) === $cellValue;
+    }
+
+    public function getWarnings(): array
+    {
+        return $this->warnings;
+    }
+
+    private function recordWarning(int $rowNumber, string $message): void
+    {
+        $this->warnings[] = [
+            'row' => $rowNumber,
+            'message' => "Baris {$rowNumber}: {$message}",
+        ];
+        Log::warning("Category import row {$rowNumber}: {$message}");
     }
 
     private function normalizeRow(array $data): array
@@ -175,79 +308,5 @@ class CategoryImport extends BaseImport implements SkipsUnknownSheets, WithEvent
         }
 
         return in_array(strtolower(trim((string) $value)), ['ya', 'true', '1', 'yes'], true);
-    }
-
-    protected function extractAndSaveImage(int $rowNumber, array &$payload): void
-    {
-        if (! $this->spreadsheet) {
-            return;
-        }
-
-        $sheet = $this->spreadsheet->getSheet(0);
-        $coordinate = $this->getColumnLetter($this->imageColumnIndex).($rowNumber + 1);
-
-        foreach ($sheet->getDrawingCollection() as $drawing) {
-            if ($drawing->getCoordinates() !== $coordinate) {
-                continue;
-            }
-
-            $imagePath = $this->saveDrawing($drawing, $rowNumber);
-            if ($imagePath) {
-                $payload['image_url'] = $imagePath;
-            }
-
-            return;
-        }
-    }
-
-    protected function saveDrawing($drawing, int $rowNumber): ?string
-    {
-        try {
-            $extension = $this->getExtension($drawing);
-            $filename = 'category_import_'.$rowNumber.'_'.time().'.'.$extension;
-            $path = $this->imageStoragePath.'/'.$filename;
-
-            if ($drawing instanceof MemoryDrawing) {
-                $content = $drawing->getImageResource();
-                if ($content) {
-                    Storage::disk('public')->put($path, $content);
-
-                    return $path;
-                }
-            } else {
-                $sourcePath = $drawing->getPath();
-                if ($sourcePath && file_exists($sourcePath)) {
-                    Storage::disk('public')->put($path, file_get_contents($sourcePath));
-
-                    return $path;
-                }
-            }
-        } catch (Throwable $exception) {
-            Log::warning("Failed to save category image for row {$rowNumber}: ".$exception->getMessage());
-        }
-
-        return null;
-    }
-
-    protected function getExtension($drawing): string
-    {
-        if ($drawing instanceof MemoryDrawing) {
-            return 'png';
-        }
-
-        $path = $drawing->getPath();
-
-        return $path ? (pathinfo($path, PATHINFO_EXTENSION) ?: 'png') : 'png';
-    }
-
-    protected function getColumnLetter(int $index): string
-    {
-        $letter = '';
-        while ($index >= 0) {
-            $letter = chr(65 + ($index % 26)).$letter;
-            $index = intdiv($index, 26) - 1;
-        }
-
-        return $letter;
     }
 }
