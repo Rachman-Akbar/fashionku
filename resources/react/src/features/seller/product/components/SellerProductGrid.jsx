@@ -12,6 +12,7 @@ export const SellerProductGrid = memo(function SellerProductGrid({
   selectionEnabled = false,
   selectedIds = new Set(),
   onToggleRow,
+  showCategory = true,
 }) {
   if (!rows.length) return null;
 
@@ -25,11 +26,11 @@ export const SellerProductGrid = memo(function SellerProductGrid({
         return (
           <div
             key={product.id}
-            onClick={() => onEdit?.(product)}
+            onClick={selectionEnabled ? () => onToggleRow?.(product.id) : () => onEdit?.(product)}
             className={`group relative flex cursor-pointer flex-col overflow-hidden bg-white ring-1 ring-slate-200 transition hover:-translate-y-0.5 hover:shadow-md ${
               inactive ? "opacity-60 saturate-50" : ""
             }`}
-            title="Klik untuk edit"
+            title={selectionEnabled ? "Klik untuk memilih" : "Klik untuk edit"}
           >
             {selectionEnabled ? (
               <label
@@ -63,10 +64,12 @@ export const SellerProductGrid = memo(function SellerProductGrid({
 
             <div className="flex min-w-0 flex-1 flex-col gap-1 p-2.5">
               <p className="truncate text-sm font-extrabold text-slate-900">{toTitleCase(product.name)}</p>
-              <p className="truncate text-[11px] text-slate-500">
-                {product.sku || "SKU otomatis"}
+              <p className="truncate text-[11px] text-slate-500">Kode produk: {product.code || "-"}</p>
+              <p className="truncate text-[11px] text-slate-400">
+                SKU: {product.sku || "otomatis"}
                 {product.mode === "variant" ? ` · ${(product.variants || []).length} variant` : ""}
               </p>
+              {showCategory && product.category ? <p className="truncate text-[11px] text-slate-500" title={product.category}>{product.category}</p> : null}
               <div className="mt-0.5 flex items-center justify-between gap-1">
                 <span className="truncate text-sm font-extrabold text-slate-800">{formatPrice(product.price)}</span>
                 <span className="shrink-0 text-[11px] font-bold text-slate-500">

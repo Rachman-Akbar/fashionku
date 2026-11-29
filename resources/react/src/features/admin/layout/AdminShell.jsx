@@ -142,7 +142,6 @@ function AdminShellInner({ children }) {
   }, [isFocus]);
 
   return (
-    <PanelTabsProvider items={ADMIN_NAV_ITEMS}>
       <FocusModeContext.Provider value={focusValue}>
       <NotificationFeedbackBridge />
       <div className="profile-theme h-dvh bg-white text-slate-900" data-mode={resolvedMode} data-palette={palette}>
@@ -201,15 +200,16 @@ function AdminShellInner({ children }) {
         </div>
       </div>
       </FocusModeContext.Provider>
-    </PanelTabsProvider>
   );
 }
 
 export default function AdminShell({ children }) {
   return (
-    <AdminActionTrackerProvider>
-      <AdminShellInner children={children} />
-    </AdminActionTrackerProvider>
+    <PanelTabsProvider items={ADMIN_NAV_ITEMS}>
+      <AdminActionTrackerProvider>
+        <AdminShellInner children={children} />
+      </AdminActionTrackerProvider>
+    </PanelTabsProvider>
   );
 }
 

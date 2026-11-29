@@ -33,3 +33,17 @@ export function computeCostingTotals({ materialCost = 0, laborCost = 0, overhead
     profitPerUnit: suggested - hpp,
   };
 }
+
+export function computeVariantCostingTotals({ generalHpp = 0, variantMaterialCost = 0, marginPercent = 0 } = {}) {
+  const hpp = (Number(generalHpp) || 0) + (Number(variantMaterialCost) || 0);
+  const margin = Math.max(0, Number(marginPercent) || 0);
+  const suggested = hpp * (1 + margin / 100);
+
+  return {
+    hpp,
+    marginPercent: margin,
+    suggested,
+    suggestedWhole: Math.round(suggested),
+    profitPerUnit: suggested - hpp,
+  };
+}

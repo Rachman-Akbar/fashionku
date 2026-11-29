@@ -142,6 +142,10 @@ export function ImportProgressTab({
 
       addLog(`Selesai: ${nextStats.success} berhasil, ${nextStats.failed} gagal${nextStats.skipped ? `, ${nextStats.skipped} dilewati` : ""}.`, nextStats.failed ? "warning" : "success");
 
+      (Array.isArray(imported.warnings) ? imported.warnings : []).slice(0, 10).forEach((warning) => {
+        if (warning?.message) addLog(warning.message, "warning");
+      });
+
       if (runId) {
         importRunCache.set(runId, { status: "completed", progress: 100, stats: nextStats, result: imported, logs: [], error: null });
       }

@@ -16,6 +16,7 @@ import { InlineActiveSwitch } from "@/shared/components/form/InlineActiveSwitch"
 import { useActiveToggle } from "@/shared/hooks/useActiveToggle";
 import { cn } from "@/shared/utils/utils";
 import { InteractiveColGroup } from "@/shared/components/table/InteractiveTableHeader";
+import { TableSelectionCell, TableSelectionHeader } from "@/shared/components/crud/TableSelectionCell";
 import { useTableColumnLayout } from "@/shared/hooks/useTableColumnLayout";
 import { useHorizontalScroll } from "@/shared/hooks/useHorizontalScroll";
 import { TopScrollbar } from "@/shared/components/table/TopScrollbar";
@@ -431,7 +432,7 @@ export default function AdminUsersPage() {
       loadingTitle: "Menyimpan...",
       loadingMessage: "Menyimpan detail pengguna...",
       url: "/admin/users",
-      onStart: () => editor.close(),
+      onStart: () => editor.close({ force: true }),
     });
 
     try {
@@ -487,14 +488,14 @@ export default function AdminUsersPage() {
       url: "/admin/users",
       onStart: () => {
         setDeleteTarget(null);
-        if (editor.entity && String(editor.entity.id) === String(deleteTarget.id)) editor.close();
+        if (editor.entity && String(editor.entity.id) === String(deleteTarget.id)) editor.close({ force: true });
       },
     });
 
     try {
       await deleteMutation.mutateAsync(deleteTarget.id);
       actionTracker.completeAction(actionId, { success: true, message: "Pengguna berhasil dihapus.", toastTitle: "Sukses", toastMessage: "Pengguna berhasil dihapus.", autoClosePanel: false });
-      if (editor.entity && String(editor.entity.id) === String(deleteTarget.id)) editor.close();
+      if (editor.entity && String(editor.entity.id) === String(deleteTarget.id)) editor.close({ force: true });
       usersQuery.refetch();
     } catch (error) {
       const msg = error?.response?.data?.message || "Gagal menghapus pengguna.";
@@ -566,10 +567,11 @@ export default function AdminUsersPage() {
               <div className={viewMode === "grid" ? "sticky top-[var(--list-toolbar-h,0px)] z-30 bg-white [&_tbody]:hidden" : ""}>
               <TopScrollbar {...hScroll} visible={hScroll.hasOverflow} width={hScroll.metrics.scrollWidth} />
                 <div ref={hScroll.scrollRef} onScroll={hScroll.handleTableScroll} className="w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain [overflow-y:clip] border border-slate-200 bg-white">
-                  <table className="table-fixed text-left text-sm border-collapse" style={{ width: Math.max(tableLayout.totalWidth, 760), minWidth: "100%" }}>
-                    <InteractiveColGroup columns={tableLayout.orderedColumns} getColumnStyle={tableLayout.getColumnStyle} trailingWidth={0} />
+                  <table className="table-fixed text-left text-sm border-collapse" style={{ width: Math.max(tableLayout.totalWidth + (selection.enabled ? 44 : 0), 760), minWidth: "100%" }}>
+                    <InteractiveColGroup columns={tableLayout.orderedColumns} getColumnStyle={tableLayout.getColumnStyle} leadingWidth={selection.enabled ? 44 : 0} trailingWidth={0} />
                     <thead className="sticky top-[var(--list-toolbar-h,0px)] z-20 bg-slate-50">
                       <tr className="bg-slate-50">
+                        <TableSelectionHeader enabled={selection.enabled} checked={selection.allSelected} onToggle={selection.toggleAll} />
                         {tableLayout.orderedColumns.map((column) => (
                           <ColumnFilterHeader
                             key={column.key}
@@ -593,7 +595,8 @@ export default function AdminUsersPage() {
                     </thead>
                     <tbody>
                       {filteredRows.map((user) => (
-                        <tr key={user.id} onClick={() => editor.edit(user)} className={cn("cursor-pointer border-b border-slate-100 hover:bg-slate-50 group", !activeToggle.isActive(user) && "bg-slate-50 text-slate-400 [&_td]:opacity-70")}>
+                        <tr key={user.id} onClick={selection.enabled ? () => selection.toggleRow(user.id) : () => editor.edit(user)} className={cn("cursor-pointer border-b border-slate-100 hover:bg-slate-50 group", !activeToggle.isActive(user) && "bg-slate-50 text-slate-400 [&_td]:opacity-70")}>
+                          <TableSelectionCell enabled={selection.enabled} checked={selection.selectedIds.has(String(user.id))} onToggle={() => selection.toggleRow(user.id)} />
                           {tableLayout.orderedColumns.map((column) => {
                             const value = resolveTableValue(user, column.key);
                             return (
@@ -637,6 +640,9 @@ export default function AdminUsersPage() {
                   onRowClick={(user) => editor.edit(user)}
                   rowKey={(user) => user.id}
                   emptyText="Pengguna belum tersedia."
+                  selectionEnabled={selection.enabled}
+                  selectedIds={selection.selectedIds}
+                  onToggleRow={(id) => selection.toggleRow(id)}
                 />
               ) : null}
             </>

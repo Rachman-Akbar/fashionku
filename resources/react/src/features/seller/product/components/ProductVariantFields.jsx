@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useRef } from "react";
 import { FormField, inputClassName } from "@/shared/components/form/FormField";
 import { FormattedNumberInput } from "@/shared/components/form/FormattedNumberInput";
 import { SearchableSelect } from "@/shared/components/form/SearchableSelect";
@@ -16,6 +16,9 @@ function emptyVariant() {
 const compactInputClass = `${inputClassName} h-10`;
 
 export const ProductVariantFields = memo(function ProductVariantFields({ variants, attributes, onChange, onCreateAttribute, creatingAttribute = false }) {
+  const attributeSelectRefs = useRef(new Map());
+  const attributeValueRefs = useRef(new Map());
+
   const updateVariant = (index, field, value) => {
     onChange(variants.map((variant, variantIndex) => variantIndex === index ? { ...variant, [field]: value } : variant));
   };
@@ -39,8 +42,19 @@ export const ProductVariantFields = memo(function ProductVariantFields({ variant
     onChange(variants.filter((_, variantIndex) => variantIndex !== index));
   };
 
-  const addValue = (variantIndex) => {
-    onChange(variants.map((variant, index) => index === variantIndex ? { ...variant, values: [...variant.values, emptyValue()] } : variant));
+  const addValue = (variantIndex, focusNewValue = false) => {
+    const newValue = emptyValue();
+    onChange(variants.map((variant, index) => index === variantIndex ? { ...variant, values: [...variant.values, newValue] } : variant));
+
+    if (focusNewValue) {
+      window.requestAnimationFrame(() => {
+        attributeSelectRefs.current.get(newValue.clientId)?.querySelector('button[aria-haspopup="listbox"]')?.focus();
+      });
+    }
+  };
+
+  const focusAttributeValue = (valueKey) => {
+    window.requestAnimationFrame(() => attributeValueRefs.current.get(valueKey)?.focus());
   };
 
   const removeValue = (variantIndex, valueIndex) => {
@@ -124,7 +138,7 @@ export const ProductVariantFields = memo(function ProductVariantFields({ variant
                         <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500">Attribute</span>
                         <button
                           type="button"
-                          onClick={() => addValue(index)}
+                          onClick={() => addValue(index, true)}
                           className="rounded-md px-2 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-50"
                         >
                           + Tambah attribute
@@ -132,26 +146,54 @@ export const ProductVariantFields = memo(function ProductVariantFields({ variant
                       </div>
 
                       <div className="space-y-1.5">
-                        {variant.values.map((item, valueIndex) => (
-                          <div key={item.clientId || `${index}-${valueIndex}`} className="grid gap-1.5 sm:grid-cols-[minmax(0,190px)_minmax(0,1fr)_40px]">
-                            <SearchableSelect
-                              value={item.attributeId}
-                              onChange={(nextValue) => updateValue(index, valueIndex, "attributeId", nextValue)}
-                              options={attributeOptions}
-                              placeholder="Pilih / ketik atribut"
-                              searchPlaceholder="Cari atau ketik atribut baru"
-                              emptyText="Atribut belum ada, ketik untuk menambah"
-                              onCreate={onCreateAttribute}
-                              creating={creatingAttribute}
-                              createLabel={(name) => `Atribut “${name}” belum ada, tambahkan sekarang`}
-                              buttonClassName="h-10 rounded-[8px]"
-                            />
-                            <input value={item.value} onChange={(event) => updateValue(index, valueIndex, "value", event.target.value)} className={`${inputClassName} h-10 rounded-[8px]`} placeholder="Contoh: Merah, XL, 128 GB" aria-label="Nilai attribute" />
-                            <button type="button" onClick={() => removeValue(index, valueIndex)} className="flex h-10 w-10 items-center justify-center rounded-[8px] text-red-600 hover:bg-red-50" aria-label="Hapus attribute" title="Hapus attribute">
-                              <span className="material-symbols-outlined text-[18px]">close</span>
-                            </button>
-                          </div>
-                        ))}
+                        {variant.values.map((item, valueIndex) => {
+                          const valueKey = item.clientId || `${key}-${valueIndex}`;
+
+                          return (
+                            <div key={valueKey} className="grid gap-1.5 sm:grid-cols-[minmax(0,190px)_minmax(0,1fr)_40px]">
+                              <div ref={(node) => {
+                                if (node) attributeSelectRefs.current.set(valueKey, node);
+                                else attributeSelectRefs.current.delete(valueKey);
+                              }}>
+                                <SearchableSelect
+                                  value={item.attributeId}
+                                  onChange={(nextValue) => {
+                                    updateValue(index, valueIndex, "attributeId", nextValue);
+                                    focusAttributeValue(valueKey);
+                                  }}
+                                  options={attributeOptions}
+                                  placeholder="Pilih / ketik atribut"
+                                  searchPlaceholder="Cari atau ketik atribut baru"
+                                  emptyText="Atribut belum ada, ketik untuk menambah"
+                                  onCreate={onCreateAttribute}
+                                  creating={creatingAttribute}
+                                  createLabel={(name) => `Atribut “${name}” belum ada, tambahkan sekarang`}
+                                  buttonClassName="h-10 rounded-[8px]"
+                                />
+                              </div>
+                              <input
+                                ref={(node) => {
+                                  if (node) attributeValueRefs.current.set(valueKey, node);
+                                  else attributeValueRefs.current.delete(valueKey);
+                                }}
+                                value={item.value}
+                                onChange={(event) => updateValue(index, valueIndex, "value", event.target.value)}
+                                onKeyDown={(event) => {
+                                  if (event.key === "Enter" && !event.defaultPrevented) {
+                                    event.preventDefault();
+                                    if (item.attributeId || item.value.trim()) addValue(index, true);
+                                  }
+                                }}
+                                className={`${inputClassName} h-10 rounded-[8px]`}
+                                placeholder="Contoh: Merah, XL, 128 GB"
+                                aria-label="Nilai attribute"
+                              />
+                              <button type="button" onClick={() => removeValue(index, valueIndex)} className="flex h-10 w-10 items-center justify-center rounded-[8px] text-red-600 hover:bg-red-50" aria-label="Hapus attribute" title="Hapus attribute">
+                                <span className="material-symbols-outlined text-[18px]">close</span>
+                              </button>
+                            </div>
+                          );
+                        })}
                         {!variant.values.length ? <p className="py-1 text-[11px] text-slate-400">Belum ada attribute. Klik “+ Tambah attribute” untuk menambah (boleh lebih dari satu).</p> : null}
                       </div>
                     </div>

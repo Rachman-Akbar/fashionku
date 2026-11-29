@@ -3,14 +3,26 @@ import { usePanelTabs } from "@/shared/layout/tabs";
 import { exportExcel } from "./excelService";
 import { toastErrorLocal } from "@/shared/utils/userFeedback";
 
+// ID baris bisa berupa UUID (mis. pengguna) atau angka. Jangan diubah ke
+// Number: Number(uuid) = NaN lalu dibuang filter, sehingga "export terpilih"
+// berakhir tanpa id dan mengekspor semua data.
+function rowIds(list, getRowId) {
+  return list
+    .map((row) => {
+      const value = getRowId ? getRowId(row) : row?.id;
+      return value === null || value === undefined ? "" : String(value).trim();
+    })
+    .filter(Boolean);
+}
+
 export function useExcelWorkspace({ module, label, selectedRows = [], onCompleted, allowImport = true, allowExport = true, getRowId, rows = [] }) {
   const tabs = usePanelTabs();
   const selectedIds = useMemo(
-    () => selectedRows.map((row) => Number(getRowId ? getRowId(row) : row?.id)).filter(Boolean),
+    () => rowIds(selectedRows, getRowId),
     [selectedRows, getRowId]
   );
   const allIds = useMemo(
-    () => rows.map((row) => Number(getRowId ? getRowId(row) : row?.id)).filter(Boolean),
+    () => rowIds(rows, getRowId),
     [rows, getRowId]
   );
   const openImport = () => {

@@ -27,7 +27,6 @@ export function FilterSidebar({
 }) {
   const [categoryOpen, setCategoryOpen] = useState(true);
   const [priceOpen, setPriceOpen] = useState(true);
-  const [discountOpen, setDiscountOpen] = useState(true);
   const [sortOpen, setSortOpen] = useState(true);
 
   const update = (patch) => onChange?.({ ...filters, ...patch });
@@ -46,7 +45,6 @@ export function FilterSidebar({
               categories: [],
               minPrice: "",
               maxPrice: "",
-              hasDiscount: false,
             })
           }
           className="text-xs font-bold text-[#047857] hover:underline"
@@ -96,34 +94,6 @@ export function FilterSidebar({
           ) : null}
         </div>
       ) : null}
-
-      <div className="border-b border-[#bccbb4] pb-4 mb-4">
-        <button
-          type="button"
-          className="flex w-full items-center justify-between mb-3"
-          onClick={() => setDiscountOpen((value) => !value)}
-        >
-          <span className="text-xs font-bold">Diskon</span>
-          <span className="material-symbols-outlined text-sm">
-            {discountOpen ? "expand_less" : "expand_more"}
-          </span>
-        </button>
-        {discountOpen ? (
-          <div className="space-y-3">
-            <label className="flex items-center gap-[5px] cursor-pointer group">
-              <input
-                type="checkbox"
-                checked={filters.hasDiscount}
-                onChange={() => update({ hasDiscount: !filters.hasDiscount })}
-                className="rounded text-[#047857] focus:ring-[#047857] h-4 w-4 border-[#6d7b67]"
-              />
-              <span className="text-sm group-hover:text-[#047857] transition-colors">
-                Hanya produk diskon
-              </span>
-            </label>
-          </div>
-        ) : null}
-      </div>
 
       <div className="border-b border-[#bccbb4] pb-4 mb-4">
         <button

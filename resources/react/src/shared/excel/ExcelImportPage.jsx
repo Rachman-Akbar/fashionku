@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { downloadExcelTemplate, getExcelError } from "@/shared/excel/excelService";
+import { downloadExcelTemplate, downloadExcelExample, getExcelError } from "@/shared/excel/excelService";
 import { toastErrorLocal } from "@/shared/utils/userFeedback";
 
 const MODULE_LABELS = {
@@ -16,7 +16,7 @@ const MODULE_LABELS = {
 };
 
 const MODULE_HELP = {
-  product: { relation: "Template mencakup data umum, harga, stok varian, atribut produk/varian, gambar, resep HPP, biaya, hasil jadi, margin, dan harga saran. Kategori cukup ditulis 1 kolom 'kategori' berisi nama daun yang sudah ada. Setiap baris mewakili satu SKU; ulangi SKU untuk resep per varian atau gambar galeri. Atribut gunakan format nama:nilai, dipisahkan koma.", content: "Gambar ditempelkan sebagai gambar Excel di sel kolom 'gambar' (bukan URL); gambar pertama menjadi thumbnail dan gambar tambahan masuk ke galeri. Stok awal dicatat seperti saat membuat produk manual. Untuk tab HPP produk gunakan 'kode_bahan_hpp' dan 'qty_hpp'; untuk resep per varian gunakan 'kode_bahan' dan 'qty_pakai'. Beberapa bahan dipisahkan titik koma (;) dengan urutan pasangan yang sama. Ulasan tidak diimpor karena bukan data produk saat pembuatan." },
+  product: { relation: "Data produk dibagi ke sheet data umum, stok, dan HPP yang dihubungkan oleh 'kode_sku_varian'. Baris dengan 'nama_produk' yang sama digabung menjadi satu produk; pakai SKU berbeda untuk tiap varian. HPP dapat diisi untuk produk (kosongkan SKU) atau untuk SKU tertentu. Kategori cukup ditulis di kolom 'kategori' dengan nama daun yang sudah ada. Atribut gunakan format nama:nilai, dipisahkan koma.", content: "Gambar bisa ditempel sebagai gambar Excel di sel kolom 'gambar' atau diisi URL/path gambar; gambar pertama menjadi thumbnail dan gambar tambahan masuk ke galeri. Hasil export produk juga bisa diimport ulang karena kolom gambar berisi URL. Stok awal dicatat seperti saat membuat produk manual. Pada sheet HPP, gunakan 'kode_bahan_hpp' dan 'qty_hpp' untuk resep tingkat produk; gunakan 'kode_bahan' dan 'qty_pakai' untuk resep per varian. Beberapa bahan dipisahkan titik koma (;) dengan urutan pasangan yang sama. Ulasan tidak diimpor karena bukan data produk saat pembuatan." },
   "raw-material": { relation: "Master bahan baku berdiri sendiri. Kode bahan harus unik per toko.", content: "Import ini tidak mengubah stok. Stok bahan baku dikelola melalui modul Stok Bahan Baku." },
   stock: { relation: "Gunakan SKU varian yang sudah tersedia. Import stok tidak membuat Produk atau Bahan Baku baru.", content: "Penambahan stok akan memakai bahan baku resep HPP otomatis jika resep tersedia." },
   customer: { relation: "Pelanggan dibuat sebagai User + seller_customers. Kode pelanggan unik per toko.", content: "Email digunakan untuk pencocokan pelanggan yang sudah ada." },
@@ -49,6 +49,7 @@ function Step({ number, title, children }) {
 function ImportPanel({ module, label, onStart }) {
   const [file, setFile] = useState(null);
   const [templatePending, setTemplatePending] = useState(false);
+  const [examplePending, setExamplePending] = useState(false);
   const [importMode, setImportMode] = useState("upsert");
   const help = MODULE_HELP[module] || null;
 
@@ -63,6 +64,17 @@ function ImportPanel({ module, label, onStart }) {
     }
   };
 
+  const downloadExample = async (caseName, caseLabel) => {
+    setExamplePending(true);
+    try {
+      await downloadExcelExample(module, caseName);
+    } catch (error) {
+      toastErrorLocal(`Contoh ${caseLabel}`, getExcelError(error));
+    } finally {
+      setExamplePending(false);
+    }
+  };
+
   const startImport = () => {
     if (!file) return;
     onStart?.({ file, importMode });
@@ -74,14 +86,26 @@ function ImportPanel({ module, label, onStart }) {
         <div className="px-5 py-1 sm:px-7">
           <Step number="1" title="Unduh template resmi">
             {module === "product"
-              ? "Template berisi 6 sheet: template_produk, contoh_produk, contoh_produk_varian, contoh_produk_hpp, contoh_produk_varian_hpp, dan penjelasan_kolom. Isi semua data pada sheet template_produk."
-              : "Template berisi 3 sheet: Template Kosong, Contoh Import, dan Penjelasan Kolom."}
+              ? "Template berisi sheet kosong untuk data produk umum, stok, HPP, dan penjelasan kolom. Semua sheet dihubungkan oleh kode_sku_varian; baris dengan nama_produk sama menjadi 1 produk. Satu file contoh import memuat berbagai kasus dalam beberapa sheet."
+              : "Template hanya berisi sheet kosong dan penjelasan kolom. Contoh kasus tersedia di unduhan terpisah."}
             {help?.relation ? <p className="mt-2 text-xs text-slate-500">{help.relation}</p> : null}
-            <div className="mt-3">
-              <button type="button" onClick={downloadTemplate} disabled={templatePending} className="inline-flex h-10 items-center gap-[5px] rounded-[10px] bg-slate-900 px-4 text-sm font-extrabold text-white hover:bg-slate-800 disabled:opacity-60">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button type="button" onClick={downloadTemplate} disabled={templatePending} className="inline-flex h-10 items-center justify-center gap-[5px] whitespace-nowrap rounded-[10px] bg-slate-900 px-4 text-sm font-extrabold text-white hover:bg-slate-800 disabled:opacity-60">
                 <span className="material-symbols-outlined text-[18px]">download</span>
                 Download Template
               </button>
+              {module === "product" && (
+                <button type="button" onClick={() => downloadExample("semua", "Import")} disabled={examplePending} className="inline-flex h-10 items-center justify-center gap-[5px] whitespace-nowrap rounded-[10px] border border-slate-200 bg-slate-100 px-4 text-sm font-extrabold text-slate-700 hover:bg-slate-200 disabled:opacity-50">
+                  <span className="material-symbols-outlined text-[18px]">description</span>
+                  Download Contoh Import
+                </button>
+              )}
+              {module !== "product" && (
+                <button type="button" onClick={() => downloadExample("default", label)} disabled={examplePending} className="inline-flex h-10 items-center justify-center gap-[5px] whitespace-nowrap rounded-[10px] border border-slate-200 bg-slate-100 px-4 text-sm font-extrabold text-slate-700 hover:bg-slate-200 disabled:opacity-50">
+                  <span className="material-symbols-outlined text-[18px]">description</span>
+                  Contoh Kasus
+                </button>
+              )}
             </div>
           </Step>
           <Step number="2" title="Unggah file Excel">

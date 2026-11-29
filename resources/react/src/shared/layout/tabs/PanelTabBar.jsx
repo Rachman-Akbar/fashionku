@@ -3,7 +3,7 @@ import { cn } from "@/shared/utils/utils";
 import { usePanelTabs } from "@/shared/layout/tabs/PanelTabsContext";
 import { useUnreadHelpCount } from "@/shared/hooks/usePanelBadges";
 
-function TabDropdown({ tabs, activeId, onActivate, onClose, onCloseAll, closeAllLabel = "Tutup Semua", label, accent = "slate", dirtyTabIds }) {
+function TabDropdown({ tabs, activeId, onActivate, onClose, onCloseAll, closeAllLabel = "Tutup Semua", label, accent = "slate", dirtyTabIds, closingTabIds }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -44,7 +44,7 @@ function TabDropdown({ tabs, activeId, onActivate, onClose, onCloseAll, closeAll
               const list = tab.type === "list";
               const dirty = !list && Boolean(dirtyTabIds?.[tab.id]);
               return (
-                <div key={tab.id} className={cn("flex items-center gap-1 px-2 py-1", activeId === tab.id ? "bg-emerald-50" : "hover:bg-slate-50")}>
+                <div key={tab.id} className={cn("flex items-center gap-1 px-2 py-1 transition-opacity duration-200", closingTabIds?.[tab.id] && "pointer-events-none animate-ziip-tab-close", activeId === tab.id ? "bg-emerald-50" : "hover:bg-slate-50")}>
                   <button
                     type="button"
                     onClick={() => {
@@ -87,7 +87,7 @@ function TabDropdown({ tabs, activeId, onActivate, onClose, onCloseAll, closeAll
   );
 }
 
-function ScrollableTabs({ tabs, activeId, onActivate, onClose, variant, dirtyTabIds }) {
+function ScrollableTabs({ tabs, activeId, onActivate, onClose, variant, dirtyTabIds, closingTabIds }) {
   const activeRef = useRef(null);
 
   useEffect(() => {
@@ -116,6 +116,7 @@ function ScrollableTabs({ tabs, activeId, onActivate, onClose, variant, dirtyTab
                 !parent && "rounded-sm",
                 !parent && active && "bg-slate-700 text-white",
                 !parent && !active && "bg-slate-200 text-slate-700 hover:bg-slate-300",
+                !parent && closingTabIds?.[tab.id] && "pointer-events-none animate-ziip-tab-close",
               )}
               title={dirty ? `${tab.label} (perubahan belum disimpan)` : tab.label}
             >
@@ -196,11 +197,11 @@ export const PanelTabBar = memo(function PanelTabBar() {
             </button>
           ) : null}
           {childTabs.length ? (
-            <ScrollableTabs tabs={childTabs} activeId={context.activeTabId} onActivate={context.activateTab} onClose={context.closeTab} variant="child" dirtyTabIds={context.dirtyTabIds} />
+            <ScrollableTabs tabs={childTabs} activeId={context.activeTabId} onActivate={context.activateTab} onClose={context.closeTab} variant="child" dirtyTabIds={context.dirtyTabIds} closingTabIds={context.closingTabIds} />
           ) : (
             <div className="min-w-0 flex-1" />
           )}
-          <TabDropdown tabs={context.tabs} activeId={context.activeTabId} onActivate={context.activateTab} onClose={context.closeTab} onCloseAll={context.closeAllChildren} dirtyTabIds={context.dirtyTabIds} closeAllLabel="Tutup Semua Halaman" label="Semua halaman data" accent="child" />
+          <TabDropdown tabs={context.tabs} activeId={context.activeTabId} onActivate={context.activateTab} onClose={context.closeTab} onCloseAll={context.closeAllChildren} dirtyTabIds={context.dirtyTabIds} closingTabIds={context.closingTabIds} closeAllLabel="Tutup Semua Halaman" label="Semua halaman data" accent="child" />
         </div>
       ) : null}
     </div>

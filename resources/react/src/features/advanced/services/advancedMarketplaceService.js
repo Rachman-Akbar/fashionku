@@ -248,6 +248,23 @@ export function useSaveProductCosting() {
   });
 }
 
+export function useSaveProductVariantCosting() {
+  const { activeRole } = useAuth();
+  const queryClient = useQueryClient();
+  const scope = activeRole === "admin" ? "admin" : "seller";
+  return useMutation({
+    mutationFn: ({ productId, values }) => put(`/api/v1/catalog/${scope}/products/${productId}/costing/variants`, values),
+    onSuccess: async (_data, variables) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: [...advancedKeys.productCosting, scope, variables.productId] }),
+        queryClient.invalidateQueries({ queryKey: advancedKeys.products }),
+        queryClient.invalidateQueries({ queryKey: ["seller", "products"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin", "products"] }),
+      ]);
+    },
+  });
+}
+
 export function useCustomers(params = {}, options = {}) {
   return useInfiniteList({
     queryKey: advancedKeys.customers,

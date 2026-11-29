@@ -312,6 +312,12 @@ export const SearchableSelect = memo(function SearchableSelect({
                 event.stopPropagation();
                 onChange?.("", null);
               }}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                event.stopPropagation();
+                onChange?.("", null);
+              }}
               className="flex h-7 w-7 shrink-0 items-center justify-center text-slate-400 hover:text-slate-700"
               aria-label="Hapus pilihan"
             >

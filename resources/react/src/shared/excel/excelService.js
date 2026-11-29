@@ -82,6 +82,24 @@ export async function downloadExcelTemplate(module) {
   return filename;
 }
 
+export async function downloadExcelExample(module, caseName) {
+  const response = await requestBlob(
+    () => apiClient.get(`/api/v1/excel/${module}/examples/${caseName}`, {
+      responseType: "blob",
+      params: { download: Date.now() },
+      headers: {
+        Accept: MIME_XLSX,
+        "Cache-Control": "no-cache",
+      },
+    }),
+    "File contoh import gagal dibuat oleh backend.",
+  );
+  await assertSpreadsheetResponse(response, "File contoh import kosong atau gagal dibuat oleh backend.");
+  const filename = filenameFromHeaders(response.headers, `${module}-contoh-${caseName}.xlsx`);
+  downloadBlob(new Blob([response.data], { type: MIME_XLSX }), filename);
+  return filename;
+}
+
 export async function exportExcel(module, ids = [], filters = {}) {
   const response = await requestBlob(
     () => apiClient.post(
@@ -136,6 +154,7 @@ export async function importExcel(module, file, onUploadProgress, options = {}) 
     skippedCount,
     message: payload.message || "Import selesai.",
     errors: Array.isArray(data.errors) ? data.errors : [],
+    warnings: Array.isArray(data.warnings) ? data.warnings : [],
     errorFile: data.error_file || null,
   };
 }

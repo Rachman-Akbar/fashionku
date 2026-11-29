@@ -47,9 +47,8 @@ abstract class BaseImport implements ToCollection, WithHeadingRow, WithValidatio
     abstract public function customValidation(array $row): array;
 
     /**
-     * Hanya sheet pertama yang diimpor. Template punya sheet tambahan
-     * ("contoh import", "penjelasan kolom") yang dulu ikut diproses dan
-     * menghasilkan error validasi palsu.
+     * Hanya sheet pertama yang diimpor. Sheet penjelasan dan contoh terpisah
+     * tidak boleh ikut diproses menjadi data.
      * Import multi-sheet (produk, kategori) menimpa method ini sendiri.
      */
     public function sheets(): array

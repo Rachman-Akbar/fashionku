@@ -309,12 +309,10 @@ export default function StockPage() {
       : <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700">Aktif</span>) },
     // Sisa kolom database varian produk & bahan baku (kolom ID otomatis dibuang).
     ...buildDatabaseColumns(stockRows, {
-      omit: ["__kind", "raw_id", "kind_label", "label", "code", "name", "variant", "unit", "stock", "stock_status", "minimum_stock", "average_cost", "hpp_impact", "is_active", "product_id", "product_name", "product_unit", "stock_reserved", "stock_booked", "stock_preorder"],
+      omit: ["__kind", "raw_id", "kind_label", "label", "code", "name", "variant", "unit", "stock", "stock_status", "minimum_stock", "average_cost", "hpp_impact", "is_active", "product_id", "product_name", "product_unit", "stock_reserved", "stock_booked", "stock_preorder", "price_original", "price_sale"],
       labels: {
         sku: "SKU",
         price: "Harga",
-        price_original: "Harga Awal",
-        price_sale: "Harga Diskon",
         hpp: "HPP",
         po_stock: "Stok PO",
         available_stock: "Stok Tersedia",

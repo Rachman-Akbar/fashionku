@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Catalog\Product\Application\Excel;
 
+use App\Domains\Shared\Excel\Application\Exports\ExcelWorkbookStyles;
 use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithColumnWidths;
@@ -11,25 +12,23 @@ use Maatwebsite\Excel\Concerns\WithDrawings;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class ProductTemplateExport implements Export, WithMultipleSheets
 {
+    /**
+     * Satu kunci identitas saja: kode_sku_varian untuk varian, nama_produk
+     * untuk mengelompokkan beberapa varian ke produk yang sama.
+     */
     public const PRODUCT_HEADINGS = [
-        'kode_produk',
-        'gambar',
         'nama_produk',
+        'gambar',
         'kategori',
         'kode_sku_varian',
         'nama_varian',
         'atribut_varian',
         'harga',
-        'harga_normal',
-        'harga_promo',
         'brand',
         'unit',
         'deskripsi',
@@ -52,108 +51,167 @@ class ProductTemplateExport implements Export, WithMultipleSheets
         'qty_pakai',
     ];
 
+    public const PRODUCT_UMUM_HEADINGS = [
+        'nama_produk',
+        'gambar',
+        'kategori',
+        'brand',
+        'unit',
+        'deskripsi',
+        'atribut_produk',
+        'aktif',
+    ];
+
+    public const PRODUCT_STOK_HEADINGS = [
+        'kode_sku_varian',
+        'nama_produk',
+        'nama_varian',
+        'atribut_varian',
+        'harga',
+        'stok_tersedia',
+        'stok_po',
+        'stok_minimum',
+        'maks_pesanan',
+    ];
+
+    public const PRODUCT_HPP_HEADINGS = [
+        'kode_sku_varian',
+        'nama_produk',
+        'biaya_tenaga_kerja',
+        'biaya_overhead',
+        'biaya_lain',
+        'hasil_jadi',
+        'margin_persen',
+        'hapus_hpp',
+        'kode_bahan_hpp',
+        'qty_hpp',
+        'kode_bahan',
+        'qty_pakai',
+    ];
+
+    public const PRODUCT_IMPOR_HEADINGS = self::PRODUCT_HEADINGS;
+
     public function sheets(): array
     {
         return [
-            new ProductTemplateArraySheet('template_produk', [self::PRODUCT_HEADINGS], 1),
-            new ProductTemplateArraySheet('contoh_produk', $this->productExampleRows(), 1),
-            new ProductTemplateArraySheet('contoh_produk_varian', $this->variantExampleRows(), 1),
-            new ProductTemplateArraySheet('contoh_produk_hpp', $this->productWithHppExampleRows(), 1),
-            new ProductTemplateArraySheet('contoh_produk_varian_hpp', $this->variantWithHppExampleRows(), 1),
+            new ProductTemplateArraySheet('template_impor', [self::PRODUCT_HEADINGS], 1),
             new ProductTemplateArraySheet('penjelasan_kolom', $this->descriptionRows(), -1),
         ];
     }
 
     /**
-     * Contoh 1: produk tanpa varian dan tanpa HPP.
-     * atribut_varian dibiarkan kosong = produk terdiri dari satu varian default.
+     * Contoh data untuk sheet template_impor (hanya dipakai dalam file contoh terpisah).
      */
-    private function productExampleRows(): array
+    private function imporExampleRows(): array
     {
         return [
-            self::PRODUCT_HEADINGS,
-            ['PRD-001', '', 'kaos polos premium', 'kaos', 'KAOS-POLOS', 'Default', '', 150000, 175000, '', 'fashionku', 'pcs', 'Kaos katun premium', 'ya', 'bahan:katun, motif:polos', 25, 0, 5, 10, '', '', '', '', '', '', '', '', '', '', ''],
+            self::PRODUCT_IMPOR_HEADINGS,
+            ['kaos polos premium', '', 'kaos', 'KAOS-L-BLK', 'Large - Hitam', 'ukuran:large, warna:hitam', 150000, 'fashionku', 'pcs', 'Kaos katun premium', 'ya', 'bahan:katun, motif:polos', 10, 0, 2, 5, 5000, 2500, 0, 1, 30, 'tidak', 'tidak', 'BHN-001; BHN-002', '0.25; 0.05', '', ''],
         ];
     }
 
     /**
-     * Contoh 2: satu produk dengan beberapa varian, tanpa HPP.
-     * Baris dengan kode_produk sama digabung menjadi varian produk induk.
+     * Contoh data untuk sheet template_produk_umum (hanya dipakai dalam file contoh terpisah).
      */
-    private function variantExampleRows(): array
+    private function umumExampleRows(): array
     {
         return [
-            self::PRODUCT_HEADINGS,
-            ['PRD-002', '', 'kaos polos premium', 'kaos', 'KAOS-L-BLK', 'Large - Hitam', 'ukuran:large, warna:hitam', 150000, 175000, '', 'fashionku', 'pcs', 'Kaos katun premium', 'ya', 'bahan:katun, motif:polos', 10, 0, 2, 5, '', '', '', '', '', '', '', '', '', '', ''],
-            ['PRD-002', '', 'kaos polos premium', 'kaos', 'KAOS-M-BLK', 'Medium - Hitam', 'ukuran:medium, warna:hitam', 150000, 175000, '', 'fashionku', 'pcs', 'Kaos katun premium', 'ya', 'bahan:katun, motif:polos', 8, 0, 2, 5, '', '', '', '', '', '', '', '', '', '', ''],
-            ['PRD-002', '', 'kaos polos premium', 'kaos', 'KAOS-L-WHT', 'Large - Putih', 'ukuran:large, warna:putih', 155000, 180000, '', 'fashionku', 'pcs', 'Kaos katun premium', 'ya', 'bahan:katun, motif:polos', 6, 0, 2, 5, '', '', '', '', '', '', '', '', '', '', ''],
+            self::PRODUCT_UMUM_HEADINGS,
+            ['kaos polos premium', '', 'kaos', 'fashionku', 'pcs', 'Kaos katun premium', 'bahan:katun, motif:polos', 'ya'],
         ];
     }
 
     /**
-     * Contoh 3: resep dan biaya pada tab HPP tingkat produk.
+     * Contoh data untuk sheet template_stok (hanya dipakai dalam file contoh terpisah).
      */
-    private function productWithHppExampleRows(): array
+    private function stokExampleRows(): array
     {
         return [
-            self::PRODUCT_HEADINGS,
-            ['PRD-003', '', 'kaos polos premium', 'kaos', 'KAOS-POLOS', 'Default', '', 150000, 175000, '', 'fashionku', 'pcs', 'Kaos katun premium', 'ya', 'bahan:katun, motif:polos', 25, 0, 5, 10, 5000, 2500, 0, 1, 30, 'tidak', 'tidak', 'BHN-001; BHN-002', '0.25; 0.05', '', ''],
+            self::PRODUCT_STOK_HEADINGS,
+            ['KAOS-L-BLK', 'kaos polos premium', 'Large - Hitam', 'ukuran:large, warna:hitam', 150000, 10, 0, 2, 5],
+            ['KAOS-M-BLK', 'kaos polos premium', 'Medium - Hitam', 'ukuran:medium, warna:hitam', 150000, 8, 0, 2, 5],
         ];
     }
 
     /**
-     * Contoh 4: resep produk HPP dan resep bahan per SKU dapat diisi terpisah.
+     * Contoh data untuk sheet template_hpp (hanya dipakai dalam file contoh terpisah).
      */
-    private function variantWithHppExampleRows(): array
+    private function hppExampleRows(): array
     {
         return [
-            self::PRODUCT_HEADINGS,
-            ['PRD-004', '', 'kaos polos premium', 'kaos', 'KAOS-L-BLK', 'Large - Hitam', 'ukuran:large, warna:hitam', 150000, 175000, '', 'fashionku', 'pcs', 'Kaos katun premium', 'ya', 'bahan:katun, motif:polos', 10, 0, 2, 5, 5000, 2500, 0, 1, 30, 'tidak', 'tidak', 'BHN-001; BHN-002', '0.25; 0.05', 'BHN-001', 0.25],
-            ['PRD-004', '', 'kaos polos premium', 'kaos', 'KAOS-L-BLK', 'Large - Hitam', 'ukuran:large, warna:hitam', 150000, 175000, '', 'fashionku', 'pcs', 'Kaos katun premium', 'ya', 'bahan:katun, motif:polos', 10, 0, 2, 5, '', '', '', '', '', '', '', '', '', 'BHN-002', 0.05],
-            ['PRD-004', '', 'kaos polos premium', 'kaos', 'KAOS-M-BLK', 'Medium - Hitam', 'ukuran:medium, warna:hitam', 150000, 175000, '', 'fashionku', 'pcs', 'Kaos katun premium', 'ya', 'bahan:katun, motif:polos', 8, 0, 2, 5, '', '', '', '', '', '', '', '', '', 'BHN-001', 0.22],
-            ['PRD-004', '', 'kaos polos premium', 'kaos', 'KAOS-L-WHT', 'Large - Putih', 'ukuran:large, warna:putih', 155000, 180000, '', 'fashionku', 'pcs', 'Kaos katun premium', 'ya', 'bahan:katun, motif:polos', 6, 0, 2, 5, '', '', '', '', '', '', '', '', '', 'BHN-001', 0.25],
+            self::PRODUCT_HPP_HEADINGS,
+            ['', 'kaos polos premium', 5000, 2500, 0, 1, 30, 'tidak', 'BHN-001; BHN-002', '0.25; 0.05', '', ''],
+        ];
+    }
+
+    private function umumDetailedExample(): array
+    {
+        return [
+            self::PRODUCT_UMUM_HEADINGS,
+            ['kaos polos premium', '', 'kaos', 'fashionku', 'pcs', 'Kaos katun premium', 'bahan:katun, motif:polos', 'ya'],
+        ];
+    }
+
+    private function stokDetailedExample(): array
+    {
+        return [
+            self::PRODUCT_STOK_HEADINGS,
+            ['KAOS-L-BLK', 'kaos polos premium', 'Large - Hitam', 'ukuran:large, warna:hitam', 150000, 10, 0, 2, 5],
+            ['KAOS-M-BLK', 'kaos polos premium', 'Medium - Hitam', 'ukuran:medium, warna:hitam', 155000, 6, 0, 2, 5],
+            ['KAOS-L-WHT', 'kaos polos premium', 'Large - Putih', 'ukuran:large, warna:putih', 160000, 4, 0, 2, 5],
+        ];
+    }
+
+    private function hppDetailedExample(): array
+    {
+        return [
+            self::PRODUCT_HPP_HEADINGS,
+            ['', 'kaos polos premium', 5000, 2500, 0, 1, 30, 'tidak', 'BHN-001; BHN-002', '0.25; 0.05', '', ''],
+            ['KAOS-L-BLK', 'kaos polos premium', '', '', '', '', '', '', '', '', 'BHN-001', 0.25],
+            ['KAOS-L-BLK', 'kaos polos premium', '', '', '', '', '', '', '', '', 'BHN-002', 0.05],
+            ['KAOS-M-BLK', 'kaos polos premium', '', '', '', '', '', '', '', '', 'BHN-001', 0.22],
         ];
     }
 
     private function descriptionRows(): array
     {
         return [
-            ['Nama Kolom', 'Wajib / Opsional', 'Format Data', 'Keterangan & Aturan Relasi'],
-            ['kode_produk', 'Wajib', 'Teks', 'Kode pengelompokan produk. Baris dengan kode_produk sama digabung sebagai varian dari satu produk induk.'],
-            ['gambar', 'Opsional', 'Gambar dalam sel', 'Sematkan satu gambar ke sel. Gambar pertama menjadi thumbnail; gambar pada baris produk berikutnya menjadi galeri. Jangan tempel URL.'],
-            ['nama_produk', 'Wajib', 'Teks', 'Nama produk induk.'],
-            ['kategori', 'Wajib', 'Teks (nama daun)', 'Tulis nama kategori daun yang sudah ada. Sistem otomatis mencari path induknya.'],
-            ['kode_sku_varian', 'Opsional', 'Teks unik', 'SKU custom unik per varian. Jika kosong, sistem membuat SKU otomatis (tidak berlaku untuk mode Update).'],
-            ['nama_varian', 'Opsional', 'Teks', 'Nama tampilan varian. Jika kosong, sistem menyusun nama dari nama produk dan atribut varian.'],
-            ['atribut_varian', 'Opsional', 'atribut:nilai, atribut:nilai', 'Contoh: ukuran:large, gula:normal. Satu atribut hanya boleh sekali per baris. Kosongkan jika produk tidak memiliki varian.'],
+            ['PANDUAN IMPORT PRODUK (SATU SHEET)', '', '', ''],
+            ['', '', '', 'Template dan contoh kasus menggunakan susunan kolom yang sama. Isi data pada sheet template_impor.'],
+            ['Nama Kolom', 'Wajib / Opsional', 'Format Data', 'Keterangan'],
+            ['nama_produk', 'Wajib', 'Teks', 'Nama produk induk. Baris dengan nama_produk sama digabung menjadi satu produk (satu produk boleh punya beberapa varian).'],
+            ['gambar', 'Opsional', 'Gambar dalam sel / URL', 'Tempel gambar ke sel atau isi URL/path gambar. Gambar pertama menjadi thumbnail produk.'],
+            ['kategori', 'Wajib', 'Teks (nama daun)', 'Nama kategori daun yang sudah tersedia.'],
+            ['kode_sku_varian', 'Wajib', 'Teks unik', 'SKU unik tiap varian. Inilah satu-satunya kode identitas: dipakai untuk mencocokkan data antar sheet dan memperbarui varian yang sudah ada.'],
+            ['nama_varian', 'Opsional', 'Teks', 'Nama tampilan varian.'],
+            ['atribut_varian', 'Opsional', 'atribut:nilai, ...', 'Atribut pembeda varian, mis. ukuran:large, warna:hitam.'],
             ['harga', 'Opsional', 'Angka >= 0', 'Harga jual varian.'],
-            ['harga_normal', 'Opsional', 'Angka >= 0', 'Harga normal/original varian.'],
-            ['harga_promo', 'Opsional', 'Angka >= 0', 'Harga promo varian.'],
             ['brand', 'Opsional', 'Teks', 'Merek produk.'],
-            ['unit', 'Opsional', 'Teks maks. 30 karakter', 'Satuan produk, misalnya pcs atau set.'],
-            ['deskripsi', 'Opsional', 'Teks Panjang', 'Deskripsi produk.'],
+            ['unit', 'Opsional', 'Teks maks 30', 'Satuan produk, mis. pcs atau set.'],
+            ['deskripsi', 'Opsional', 'Teks panjang', 'Deskripsi produk.'],
             ['aktif', 'Opsional', 'ya/tidak', 'Status aktif produk. Default: ya.'],
-            ['atribut_produk', 'Opsional', 'atribut:nilai, atribut:nilai', 'Atribut tingkat produk (bukan atribut pembeda varian), contoh: bahan:katun, motif:polos. Atribut dibuat otomatis jika belum ada.'],
-            ['stok_tersedia', 'Opsional', 'Bilangan bulat >= 0', 'Jumlah stok fisik varian. Nilai ini menjadi saldo stok setelah penyesuaian dan tercatat pada riwayat stok. Kosongkan agar stok tidak berubah.'],
-            ['stok_po', 'Opsional', 'Bilangan bulat >= 0', 'Stok pre-order produk. Kosongkan agar tidak berubah.'],
-            ['stok_minimum', 'Opsional', 'Bilangan bulat >= 0', 'Batas stok minimum untuk peringatan restock.'],
-            ['maks_pesanan', 'Opsional', 'Bilangan bulat >= 1', 'Batas jumlah maksimum pembelian per pesanan.'],
-            ['biaya_tenaga_kerja', 'Opsional', 'Angka >= 0', 'Biaya tenaga kerja untuk satu kali produksi, seperti tab HPP pada form manual.'],
-            ['biaya_overhead', 'Opsional', 'Angka >= 0', 'Biaya overhead untuk satu kali produksi.'],
-            ['biaya_lain', 'Opsional', 'Angka >= 0', 'Biaya produksi lain untuk satu kali produksi.'],
-            ['hasil_jadi', 'Opsional', 'Angka > 0', 'Jumlah unit yang dihasilkan per satu kali produksi. HPP per unit dihitung dari total biaya produksi dibagi hasil jadi.'],
-            ['margin_persen', 'Opsional', 'Angka >= 0', 'Margin untuk menghitung harga jual saran. Default form manual: 30%.'],
-            ['terapkan_harga_saran', 'Opsional', 'ya/tidak', 'Jika ya, harga saran dihitung dan diterapkan ke semua varian.'],
-            ['hapus_hpp', 'Opsional', 'ya/tidak', 'Isi ya untuk mengosongkan resep dan biaya HPP produk yang sudah ada. Abaikan kolom HPP lainnya pada baris produk tersebut.'],
-            ['kode_bahan_hpp', 'Opsional', 'Kode dipisahkan ;', 'Resep tingkat produk untuk tab HPP manual. Isi kode bahan dan qty_hpp dalam urutan sama; dapat berisi beberapa bahan. Untuk beberapa baris SKU, isi pada satu baris saja atau ulangi nilai yang sama.'],
-            ['qty_hpp', 'Opsional', 'Jumlah dipisahkan ;', 'Kuantitas bahan untuk resep HPP tingkat produk. HPP bahan dihitung dari qty_hpp × biaya satuan bahan.'],
-            ['kode_bahan', 'Opsional', 'Teks (satu kode)', 'Resep bahan per SKU untuk HPP produksi varian. Kode bahan baku harus sudah ada di master bahan. Jika satu varian memakai beberapa bahan, ulangi data produk dan SKU pada baris berikutnya.'],
-            ['qty_pakai', 'Opsional', 'Angka > 0', 'Jumlah pemakaian bahan untuk satu unit varian, menggunakan satuan dari master bahan. HPP varian dihitung otomatis dari qty_pakai × biaya satuan bahan.'],
-            ['— Daftar sheet contoh —', '', '', ''],
-            ['contoh_produk', 'Contoh', '1 baris', 'Produk tanpa varian pembeda dan tanpa HPP.'],
-            ['contoh_produk_varian', 'Contoh', 'Beberapa baris', 'Produk dengan beberapa varian (kode_produk sama digabung), tanpa HPP.'],
-            ['contoh_produk_hpp', 'Contoh', 'Produk + HPP', 'Resep HPP tingkat produk dan biaya lainnya seperti pada tab HPP form manual.'],
-            ['contoh_produk_varian_hpp', 'Contoh', 'Produk + varian + HPP', 'Kolom kode_bahan_hpp/qty_hpp mengisi resep HPP produk; kode_bahan/qty_pakai mengisi resep per SKU.'],
+            ['atribut_produk', 'Opsional', 'atribut:nilai, ...', 'Atribut tingkat produk, mis. bahan:katun, motif:polos.'],
+            ['stok_tersedia', 'Opsional', 'Bulat >= 0', 'Stok fisik varian.'],
+            ['stok_po', 'Opsional', 'Bulat >= 0', 'Stok pre-order varian.'],
+            ['stok_minimum', 'Opsional', 'Bulat >= 0', 'Batas stok minimum untuk peringatan restock.'],
+            ['maks_pesanan', 'Opsional', 'Bulat >= 1', 'Batas maksimum pembelian per pesanan.'],
+            ['biaya_tenaga_kerja', 'Opsional', 'Angka >= 0', 'Biaya tenaga kerja per produksi.'],
+            ['biaya_overhead', 'Opsional', 'Angka >= 0', 'Biaya overhead per produksi.'],
+            ['biaya_lain', 'Opsional', 'Angka >= 0', 'Biaya produksi lain per produksi.'],
+            ['hasil_jadi', 'Opsional', 'Angka > 0', 'Jumlah unit hasil produksi. HPP per unit dihitung dari total biaya dibagi hasil jadi.'],
+            ['margin_persen', 'Opsional', 'Angka >= 0', 'Margin untuk harga jual saran.'],
+            ['terapkan_harga_saran', 'Opsional', 'ya/tidak', 'Isi ya untuk menerapkan harga jual saran ke varian.'],
+            ['hapus_hpp', 'Opsional', 'ya/tidak', 'Isi ya untuk menghapus resep dan biaya HPP yang sudah tersimpan.'],
+            ['kode_bahan_hpp', 'Opsional', 'Kode dipisah ;', 'Resep bahan tingkat produk. Pasangkan urutannya dengan qty_hpp.'],
+            ['qty_hpp', 'Opsional', 'Jumlah dipisah ;', 'Kuantitas resep bahan tingkat produk, dipisahkan dengan titik koma (;).'],
+            ['kode_bahan', 'Opsional', 'Teks (satu kode)', 'Kode bahan untuk resep khusus varian. Harus ada di master bahan baku.'],
+            ['qty_pakai', 'Opsional', 'Angka >= 0', 'Jumlah bahan yang dipakai untuk satu unit varian.'],
+            ['', '', '', ''],
+            ['CARA MENGISI', '', '', ''],
+            ['Satu produk dengan beberapa varian', '', '', 'Ulangi nama_produk dan data umum produk pada setiap baris, lalu isi SKU dan data masing-masing variannya.'],
+            ['HPP tingkat produk', '', '', 'Isi kolom biaya dan resep produk; kosongkan kode_sku_varian pada baris resep HPP.'],
+            ['HPP tingkat varian', '', '', 'Isi kode_sku_varian, kode_bahan, dan qty_pakai untuk resep khusus varian.'],
+            ['Contoh import', '', '', 'Gunakan sheet kasus sebagai referensi; salin baris data ke template_impor tanpa mengubah nama kolom.'],
         ];
     }
 }
@@ -181,32 +239,27 @@ final class ProductTemplateArraySheet implements FromArray, WithColumnWidths, Wi
         $lastColumn = $this->columnLetter(max(0, count($this->rows[0] ?? []) - 1));
         $lastRow = max(1, count($this->rows));
 
-        $sheet->getStyle("A1:{$lastColumn}1")->applyFromArray([
-            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 12],
-            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '0F172A']],
-            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
-            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'E2E8F0']]],
-        ]);
+        if (str_starts_with($this->title, 'penjelasan')) {
+            ExcelWorkbookStyles::guide($sheet, $this->rows);
 
-        if ($lastRow > 1) {
-            $sheet->getStyle("A2:{$lastColumn}{$lastRow}")->applyFromArray([
-                'alignment' => ['vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
-                'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'E2E8F0']]],
-            ]);
+            return [];
         }
 
-        if ($this->imageColumnIndex >= 0) {
-            for ($row = 2; $row <= max(2, $lastRow); $row++) {
+        ExcelWorkbookStyles::table($sheet, $lastColumn, $lastRow);
+
+        if ($this->imageColumnIndex >= 0 && $lastRow > 1) {
+            for ($row = 2; $row <= $lastRow; $row++) {
                 $sheet->getRowDimension($row)->setRowHeight(80);
             }
         }
 
-        $sheet->getRowDimension(1)->setRowHeight(32);
-        $sheet->freezePane('A2');
         if ($lastRow > 1) {
-            $sheet->setAutoFilter("A1:{$lastColumn}{$lastRow}");
+            foreach ($this->rows[0] as $index => $heading) {
+                if (! in_array($heading, ['kode_sku_varian', 'kode_bahan_hpp', 'kode_bahan'], true)) {
+                    continue;
+                }
 
-            foreach (['A', 'E', 'AA', 'AC'] as $column) {
+                $column = $this->columnLetter($index);
                 $sheet->getStyle("{$column}2:{$column}{$lastRow}")
                     ->getNumberFormat()
                     ->setFormatCode('@');
@@ -218,16 +271,46 @@ final class ProductTemplateArraySheet implements FromArray, WithColumnWidths, Wi
 
     public function columnWidths(): array
     {
-        $widths = [18, 14, 30, 20, 22, 26, 34, 15, 15, 15, 20, 14, 42, 12, 32, 16, 12, 16, 16, 18, 18, 18, 14, 14, 20, 14, 22, 18, 18, 16];
-        if ($this->title === 'penjelasan_kolom') {
-            $widths = [28, 20, 28, 85];
+        if (str_starts_with($this->title, 'penjelasan')) {
+            return ['A' => 28, 'B' => 20, 'C' => 28, 'D' => 85];
         }
+
+        $widths = [
+            'nama_produk' => 30,
+            'gambar' => 14,
+            'kategori' => 20,
+            'kode_sku_varian' => 22,
+            'nama_varian' => 26,
+            'atribut_varian' => 34,
+            'harga' => 15,
+            'brand' => 20,
+            'unit' => 14,
+            'deskripsi' => 42,
+            'aktif' => 12,
+            'atribut_produk' => 32,
+            'stok_tersedia' => 16,
+            'stok_po' => 12,
+            'stok_minimum' => 16,
+            'maks_pesanan' => 16,
+            'biaya_tenaga_kerja' => 18,
+            'biaya_overhead' => 18,
+            'biaya_lain' => 18,
+            'hasil_jadi' => 14,
+            'margin_persen' => 14,
+            'terapkan_harga_saran' => 20,
+            'hapus_hpp' => 14,
+            'kode_bahan_hpp' => 22,
+            'qty_hpp' => 18,
+            'kode_bahan' => 18,
+            'qty_pakai' => 16,
+        ];
+
         $columns = [];
 
-        foreach ($this->rows[0] ?? [] as $index => $_heading) {
+        foreach ($this->rows[0] ?? [] as $index => $heading) {
             $columns[$this->columnLetter($index)] = $index === $this->imageColumnIndex
                 ? 14
-                : ($widths[$index] ?? 20);
+                : ($widths[(string) $heading] ?? 20);
         }
 
         return $columns;
@@ -235,7 +318,7 @@ final class ProductTemplateArraySheet implements FromArray, WithColumnWidths, Wi
 
     public function drawings(): array
     {
-        if ($this->imageColumnIndex < 0) {
+        if ($this->imageColumnIndex < 0 || count($this->rows) <= 1) {
             return [];
         }
 

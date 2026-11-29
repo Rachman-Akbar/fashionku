@@ -15,6 +15,11 @@ Route::middleware(['auth:sanctum', 'active.user', 'verified.email', 'active.role
             ->where('module', 'product|category|raw-material|customer|stock|sales|finance|user|voucher|promotion')
             ->name('template');
 
+        Route::get('{module}/examples/{case}', [ExcelController::class, 'examples'])
+            ->where('module', 'product|category|raw-material|customer|stock|sales|finance|user|voucher|promotion')
+            ->where('case', 'default|umum|stok-hpp|stok-hpp-varian|hpp-produk|hpp-varian|hpp-keduanya|semua')
+            ->name('examples');
+
         Route::post('{module}/export', [ExcelController::class, 'export'])
             ->where('module', 'product|category|raw-material|customer|stock|sales|finance|user|voucher|promotion')
             ->name('export');

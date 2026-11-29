@@ -28,7 +28,6 @@ import {
   useSellerProductUnits,
   useUpdateSellerProduct,
 } from "@/features/seller/product/services/sellerProductService";
-import { advancedError, useSaveProductCosting } from "@/features/advanced/services/advancedMarketplaceService";
 import { useFormDirty } from "@/shared/hooks/useFormDirty";
 import { toastError } from "@/shared/utils/userFeedback";
 
@@ -52,7 +51,7 @@ function createInitialValues(product) {
       thumbnail: "",
       images: [],
       variants: [{ clientId: createClientId("variant"), id: null, name: "", sku: "", price: "", stock: 0, poStock: 0, preorderLimit: 0, maxOrderQty: 999999, minStock: 0, values: [] }],
-      costing: { materials: [], labor_cost: 0, overhead_cost: 0, other_cost: 0, margin_percent: 30, apply_to_variants: false },
+      costing: { materials: [], variant_costings: {}, labor_cost: 0, overhead_cost: 0, other_cost: 0, margin_percent: 30, apply_to_variants: false },
     };
   }
 
@@ -150,6 +149,7 @@ export function SellerProductEditor({
   const [errors, setErrors] = useState({});
   const [pristine, setPristine] = useState(() => createInitialValues(product));
   const [costingDirty, setCostingDirty] = useState(false);
+  const [savingCosting, setSavingCosting] = useState(false);
   const [extraUnits, setExtraUnits] = useState([]);
   const dirty = useFormDirty(pristine, values, { volatileKeys: ["clientId"], numericKeys: NUMERIC_FIELD_KEYS });
   const formDirty = dirty || costingDirty;
@@ -175,7 +175,6 @@ export function SellerProductEditor({
   const attributeOptions = attributes || attributesQuery.data || [];
   const createMutation = useCreateMutation();
   const updateMutation = useUpdateMutation();
-  const saveProductCosting = useSaveProductCosting();
   const costingRef = useRef(null);
   const navigate = useNavigate();
   const isAdmin = portal === "admin";
@@ -196,13 +195,18 @@ export function SellerProductEditor({
   // Dipakai tab HPP: begitu harga saran dicentang untuk diterapkan, harga di
   // tab Umum (tanpa variant) atau harga setiap variant ikut diperbarui supaya
   // kedua tab selalu sinkron.
-  const applyCostingPrice = useCallback((price) => {
+  const applyCostingPrice = useCallback((price, variantPrices = []) => {
     const nextPrice = Math.max(0, Number(price || 0));
 
     setValues((current) => (current.mode === "variant"
       ? {
           ...current,
-          variants: (current.variants || []).map((variant) => ({ ...variant, price: nextPrice })),
+          variants: (current.variants || []).map((variant, index) => ({
+            ...variant,
+            price: Number(variantPrices[index]) > 0
+              ? Number(variantPrices[index])
+              : nextPrice > 0 ? nextPrice : Number(variant.price || 0),
+          })),
         }
       : { ...current, price: nextPrice }));
   }, []);
@@ -451,34 +455,17 @@ export function SellerProductEditor({
         ? await updateMutation.mutateAsync({ id: product.id, values, options: { includeAdminFields: isAdmin } })
         : await createMutation.mutateAsync({ values, options: { includeAdminFields: isAdmin } });
 
-      if (!product && hasCosting(values.costing)) {
+      if (costingRef.current) {
+        setSavingCosting(true);
         try {
-          const costingRows = values.costing.materials.filter((row) => String(row.raw_material_id || "").trim() !== "");
-          await saveProductCosting.mutateAsync({
-            productId: saved.id,
-            values: {
-              materials: costingRows.map((row) => ({ raw_material_id: Number(row.raw_material_id), quantity: Number(row.quantity || 0) })),
-              labor_cost: Number(values.costing.labor_cost || 0),
-              overhead_cost: Number(values.costing.overhead_cost || 0),
-              other_cost: Number(values.costing.other_cost || 0),
-              yield_quantity: Number(values.costing.yield_quantity || 1),
-              margin_percent: Number(values.costing.margin_percent || 0),
-              // Harga jual saran tidak dikirim: server selalu menghitung
-              // HPP x (1 + margin) agar tidak ada harga basi yang tersimpan.
-              selling_price: null,
-              apply_to_variants: Boolean(values.costing.apply_to_variants),
-            },
+          const costingSaved = await costingRef.current.save({
+            targetProductId: saved.id,
+            savedVariants: saved.variants,
           });
-          notifications.push({ type: "success", title: "HPP tersimpan", message: "Resep, HPP, dan harga jual produk berhasil disimpan." });
-        } catch (costingError) {
-          toastError("HPP gagal disimpan", advancedError(costingError, "Produk berhasil dibuat, tetapi HPP gagal disimpan."));
-          return;
+          if (costingSaved === false) return;
+        } finally {
+          setSavingCosting(false);
         }
-      }
-
-      if (product && costingRef.current) {
-        const costingSaved = await costingRef.current.save();
-        if (costingSaved === false) return;
       }
 
       // Simpan berhasil: draft tab dibuang karena data sudah masuk database.
@@ -491,23 +478,30 @@ export function SellerProductEditor({
     }
   };
 
-  function hasCosting(costing) {
-    const hasMaterials = (costing.materials || []).some((row) => String(row.raw_material_id || "").trim() !== "");
-    const hasVariableCost = [costing.labor_cost, costing.overhead_cost, costing.other_cost].some((value) => Number(value || 0) > 0);
-    return hasMaterials || hasVariableCost || Boolean(costing.apply_to_variants);
-  }
+  const handleFormKeyDown = (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      void submit(event);
+      return;
+    }
+
+    const isNonSubmittingButton = event.target?.tagName === "BUTTON" && event.target.type === "button";
+    if (event.key === "Enter" && !event.defaultPrevented && event.target?.tagName !== "TEXTAREA" && !isNonSubmittingButton) {
+      event.preventDefault();
+    }
+  };
 
   if (!open) return null;
 
   return (
     <>
-      <form onSubmit={submit}>
+      <form onSubmit={submit} onKeyDown={handleFormKeyDown}>
         <FormEditorLayout
           actions={
             <FormActionDock
               tone={isAdmin ? "teal" : "emerald"}
               save={{ icon: product ? "save" : "add", label: product ? "Simpan" : "Tambah" }}
-              disabled={createMutation.isPending || updateMutation.isPending || saveProductCosting.isPending || !formDirty}
+              disabled={createMutation.isPending || updateMutation.isPending || savingCosting || !formDirty}
               onDelete={product && onDelete ? () => onDelete(product) : undefined}
             />
           }
@@ -700,39 +694,38 @@ export function SellerProductEditor({
             />
           ) : null}
 
-          {activeSection === "costing" || product ? (
-            <div className={activeSection === "costing" ? "" : "hidden"}>
-              {product ? (
-                <ProductCostingFields
-                  ref={costingRef}
-                  productId={product.id}
-                  onDirtyChange={setCostingDirty}
-                  onCreateRawMaterial={openRawMaterials}
-                  draftCosting={activeTabDraft?.costing || null}
-                  onStateChange={(costing) => { costingStateRef.current = costing; }}
-                  variants={values.variants}
-                  mode={values.mode}
-                  simplePrice={values.price}
-                  simpleSku={values.sku}
-                  unitLabel={values.unit || ""}
-                  onApplyPrice={applyCostingPrice}
-                />
-              ) : (
-                <ProductCostingFields
-                  productId={null}
-                  value={values.costing}
-                  onChange={(costing) => setField("costing", costing)}
-                  onCreateRawMaterial={openRawMaterials}
-                  variants={values.variants}
-                  mode={values.mode}
-                  simplePrice={values.price}
-                  simpleSku={values.sku}
-                  unitLabel={values.unit || ""}
-                  onApplyPrice={applyCostingPrice}
-                />
-              )}
-            </div>
-          ) : null}
+          <div className={activeSection === "costing" ? "" : "hidden"}>
+            {product ? (
+              <ProductCostingFields
+                ref={costingRef}
+                productId={product.id}
+                onDirtyChange={setCostingDirty}
+                onCreateRawMaterial={openRawMaterials}
+                draftCosting={activeTabDraft?.costing || null}
+                onStateChange={(costing) => { costingStateRef.current = costing; }}
+                variants={values.variants}
+                mode={values.mode}
+                simplePrice={values.price}
+                simpleSku={values.sku}
+                unitLabel={values.unit || ""}
+                onApplyPrice={applyCostingPrice}
+              />
+            ) : (
+              <ProductCostingFields
+                ref={costingRef}
+                productId={null}
+                value={values.costing}
+                onChange={(costing) => setField("costing", costing)}
+                onCreateRawMaterial={openRawMaterials}
+                variants={values.variants}
+                mode={values.mode}
+                simplePrice={values.price}
+                simpleSku={values.sku}
+                unitLabel={values.unit || ""}
+                onApplyPrice={applyCostingPrice}
+              />
+            )}
+          </div>
 
           {activeSection === "review" ? (
             <ProductReviewTab productId={product?.id} />
@@ -745,7 +738,7 @@ export function SellerProductEditor({
         <FormEditorFooter
           submitLabel={product ? "Simpan Perubahan" : "Tambah Produk"}
           submitIcon={product ? "save" : "add"}
-          disabled={createMutation.isPending || updateMutation.isPending || saveProductCosting.isPending || !formDirty}
+          disabled={createMutation.isPending || updateMutation.isPending || savingCosting || !formDirty}
           tone={isAdmin ? "teal" : "emerald"}
           onDelete={product && onDelete ? () => onDelete(product) : undefined}
         />

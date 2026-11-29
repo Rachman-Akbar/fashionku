@@ -2,6 +2,9 @@ import { createContext, useCallback, useContext, useMemo, useState } from "react
 
 const NotificationCenterContext = createContext(null);
 const QUEUE_STATUSES = ["processing", "waiting", "brief"];
+// Batas jumlah notifikasi yang disimpan di memori. Notifikasi gagal selalu
+// dipertahankan meskipun batas ini terlampaui.
+const MAX_ITEMS = 100;
 
 function createItem(input = {}) {
   return {
@@ -38,7 +41,21 @@ export function NotificationCenterProvider({ children }) {
 
   const push = useCallback((input) => {
     const item = createItem(input);
-    setItems((current) => [item, ...current].slice(0, 100));
+    setItems((current) => {
+      const next = [item, ...current];
+      if (next.length <= MAX_ITEMS) return next;
+
+      // Pangkas yang paling lama, tetapi jangan pernah membuang notifikasi gagal:
+      // notifikasi gagal hanya boleh hilang bila pengguna mengosongkannya.
+      const failures = next.filter((row) => row.status === "failed");
+      const others = next.filter((row) => row.status !== "failed");
+      const keepIds = new Set([
+        ...failures,
+        ...others.slice(0, Math.max(0, MAX_ITEMS - failures.length)),
+      ].map((row) => row.id));
+
+      return next.filter((row) => keepIds.has(row.id));
+    });
     return item.id;
   }, []);
 

@@ -113,24 +113,18 @@ export const ProductStockFields = memo(function ProductStockFields({
         title="Batas total preorder aktif. Isi 0 untuk menonaktifkan preorder."
         ariaLabel={`Batas preorder ${row.name || "produk"}`}
       />
-      <p className="mt-1 text-[10px] leading-4 text-slate-400">0 = preorder nonaktif. Pesanan preorder aktif tidak dapat melebihi batas ini.</p>
     </FormField>
   );
 
   return (
     <div className="space-y-4">
       <section className="rounded-[10px] bg-white p-4 ring-1 ring-slate-200">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-[5px]">
               <span className="material-symbols-outlined text-slate-400">warehouse</span>
               <h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-500">Stok</h2>
             </div>
-            <p className="text-xs text-slate-500">
-              {isNew
-                ? "Isi stok awal, minimal stok, batas order per transaksi, dan kapasitas preorder. Setelah tersimpan, perubahan stok tercatat di menu Persediaan."
-                : "Saldo stok diubah lewat menu Persediaan. Minimal stok, batas order per transaksi, dan kapasitas preorder bisa diatur di sini."}
-            </p>
           </div>
           <div className="rounded-[8px] bg-slate-50 px-3 py-1.5 text-right ring-1 ring-inset ring-slate-200">
             <p className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400">Tersedia marketplace</p>
@@ -226,7 +220,7 @@ export const ProductStockFields = memo(function ProductStockFields({
               </table>
             </div>
           ) : (
-            <p className="px-4 py-3 text-sm text-slate-500">Belum ada pergerakan stok untuk produk ini. Stok awal yang diisi saat produk dibuat otomatis tercatat sebagai pergerakan pertama.</p>
+            <p className="px-4 py-3 text-sm text-slate-500">Belum ada riwayat pergerakan stok.</p>
           )}
         </section>
       ) : null}

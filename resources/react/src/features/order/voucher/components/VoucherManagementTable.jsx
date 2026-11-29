@@ -167,7 +167,7 @@ export const VoucherManagementTable = memo(function VoucherManagementTable({
             {tableRows.map((row) => {
               const inactive = isInactiveRow(row);
               return (
-                <tr key={row.id} onClick={() => onEdit(row)} className={`relative ${inactive ? "bg-slate-50 opacity-60 saturate-50" : ""} cursor-pointer hover:bg-slate-50`} title="Klik untuk edit">
+                <tr key={row.id} onClick={selectionEnabled ? () => onToggleRow?.(row.id) : () => onEdit(row)} className={`relative ${inactive ? "bg-slate-50 opacity-60 saturate-50" : ""} cursor-pointer hover:bg-slate-50`} title={selectionEnabled ? "Klik untuk memilih" : "Klik untuk edit"}>
                   <TableSelectionCell enabled={selectionEnabled} checked={selectedIds.has(String(row.id))} onToggle={() => onToggleRow?.(row.id)} />
                   {layout.orderedColumns.map((column) => renderCell(column, row))}
                 </tr>

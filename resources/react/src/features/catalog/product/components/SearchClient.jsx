@@ -12,7 +12,6 @@ const initialFilters = {
   categories: [],
   minPrice: "",
   maxPrice: "",
-  hasDiscount: false,
 };
 
 function flattenCategories(rows = [], result = []) {
@@ -46,7 +45,6 @@ export default function SearchClient() {
         : undefined,
       min_price: debouncedFilters.minPrice || undefined,
       max_price: debouncedFilters.maxPrice || undefined,
-      has_discount: debouncedFilters.hasDiscount ? 1 : undefined,
       sort,
     }),
     [debouncedFilters, query, sort],

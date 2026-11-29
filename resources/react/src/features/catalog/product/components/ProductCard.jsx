@@ -13,57 +13,6 @@ import { resolveMediaUrl } from "@/core/utils/mediaUrl";
 
 const EMPTY_VARIANTS = [];
 
-const BURST_POINTS =
-  "55,2 65,12 79,6 82,20 96,21 93,35 105,44 94,54 101,68 86,72 86,86 71,83 62,97 51,88 38,94 34,80 20,81 22,67 8,61 16,49 5,39 19,31 15,17 30,18 37,5 47,13";
-
-function DiscountBurst({ percent }) {
-  const value = Math.max(0, Math.round(Number(percent) || 0));
-
-  return (
-    <svg
-      viewBox="0 0 110 100"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-      className="h-[78px] w-[84px] drop-shadow-[3px_4px_3px_rgba(0,0,0,0.28)]"
-    >
-      <polygon points={BURST_POINTS} fill="#7f1d1d" transform="translate(4 3)" />
-      <polygon points={BURST_POINTS} fill="#ffffff" />
-      <polygon
-        points={BURST_POINTS}
-        fill="#ef4444"
-        stroke="#b91c1c"
-        strokeWidth="1.5"
-      />
-      <text
-        x="55"
-        y="52"
-        textAnchor="middle"
-        fontFamily="Arial, sans-serif"
-        fontSize={value > 99 ? 23 : 28}
-        fontWeight="900"
-        fill="#ffffff"
-      >
-        {value}
-        <tspan fontSize="15" dy="-10">
-          %
-        </tspan>
-      </text>
-      <text
-        x="55"
-        y="69"
-        textAnchor="middle"
-        fontFamily="Arial, sans-serif"
-        fontSize="15"
-        fontWeight="900"
-        fontStyle="italic"
-        fill="#fee2e2"
-      >
-        OFF
-      </text>
-    </svg>
-  );
-}
-
 function getVariantId(variant) {
   return Number(variant?.id ?? variant?.variant_id ?? 0);
 }
@@ -158,8 +107,6 @@ export const ProductCard = memo(function ProductCard({
   name,
   price,
   price_label,
-  discountPct,
-  originalPrice,
   average_rating,
   rating,
   reviewCount,
@@ -212,27 +159,8 @@ export const ProductCard = memo(function ProductCard({
       ? price
       : formatPrice(price));
   const displayImage = image || thumbnail;
-  const currentPrice = normalizeNumber(price, 0);
-  const resolvedDefaultVariant =
-    defaultVariant ??
-    availableVariants.find((variant) => variant.is_default) ??
-    availableVariants[0] ??
-    null;
-  const baseOriginalPrice = normalizeNumber(
-    resolvedDefaultVariant?.price_original ?? originalPrice,
-    0,
-  );
-  const computedDiscountPct =
-    baseOriginalPrice > currentPrice && baseOriginalPrice > 0
-      ? Math.round(((baseOriginalPrice - currentPrice) / baseOriginalPrice) * 100)
-      : 0;
-  const resolvedDiscountPct = discountPct ?? computedDiscountPct;
-  const displayDiscount =
-    resolvedDiscountPct > 0 ? `-${resolvedDiscountPct}%` : badge;
+  const displayDiscount = badge;
   const displayLocation = location || storeName || brand || "Toko";
-  const discountPercent = normalizeNumber(resolvedDiscountPct || badge, 0);
-  const promoText =
-    discountPercent > 0 ? `Hemat ${discountPercent}%` : "";
   const productHref = useMemo(() => {
     const target = slug || resolvedProductId || "#";
     return `/products/${target}`;
@@ -640,11 +568,7 @@ export const ProductCard = memo(function ProductCard({
             </div>
           )}
 
-          {discountPercent > 0 ? (
-            <div className="absolute -left-1 -top-1 z-10 origin-top-left transition-transform duration-200 ease-out group-hover:-translate-y-0.5 group-hover:scale-110">
-              <DiscountBurst percent={discountPercent} />
-            </div>
-          ) : displayDiscount ? (
+          {displayDiscount ? (
             <div className="absolute left-2 top-2 z-10 rounded-md bg-[#111827]/90 px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-white shadow">
               {displayDiscount}
             </div>
@@ -681,16 +605,6 @@ export const ProductCard = memo(function ProductCard({
             <span className="truncate text-[15px] font-extrabold leading-[18px] text-[#111111]">
               {displayPrice}
             </span>
-
-            {originalPrice ? (
-              <span className="truncate text-[11px] leading-[14px] text-[#b7b7b7] line-through">
-                {originalPrice}
-              </span>
-            ) : null}
-          </div>
-
-          <div className="mt-[4px] truncate text-[10px] font-bold leading-[13px] text-[#10B981]">
-            {promoText}
           </div>
 
           <div className="mt-[3px] flex min-w-0 items-center gap-[3px]">

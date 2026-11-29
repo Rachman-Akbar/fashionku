@@ -159,6 +159,23 @@ body,
   animation: ziip-fade-in 220ms ease-out both;
 }
 
+@keyframes ziip-tab-close {
+  to {
+    opacity: 0;
+    transform: translateX(8px) scale(0.96);
+  }
+}
+
+.animate-ziip-tab-close {
+  animation: ziip-tab-close 180ms ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ziip-tab-close {
+    animation-duration: 1ms;
+  }
+}
+
 @keyframes notification-in {
   0% {
     opacity: 0;

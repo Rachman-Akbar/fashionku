@@ -5,6 +5,7 @@ import { startNavigationProgress } from "@/shared/layout/navigationProgress";
 import { confirmDiscardChanges } from "@/shared/utils/userFeedback";
 
 const PanelTabsContext = createContext(null);
+const TAB_CLOSE_ANIMATION_MS = 180;
 
 function matchMenu(items, pathname) {
   const matches = items.filter((item) => item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`));
@@ -77,12 +78,19 @@ export function PanelTabsProvider({ children, items = [] }) {
   });
   const [listRevisionByParent, setListRevisionByParent] = useState({});
   const [dirtyTabIds, setDirtyTabIds] = useState({});
+  const [closingTabIds, setClosingTabIds] = useState({});
   const dirtyTabIdsRef = useRef(dirtyTabIds);
+  const closingTabIdsRef = useRef(new Set());
+  const closeTimersRef = useRef(new Map());
   const draftRef = useRef({});
 
   useEffect(() => {
     dirtyTabIdsRef.current = dirtyTabIds;
   }, [dirtyTabIds]);
+  useEffect(() => () => {
+    closeTimersRef.current.forEach((timer) => window.clearTimeout(timer));
+    closeTimersRef.current.clear();
+  }, []);
   const [activeChildByParent, setActiveChildByParent] = useState(() => {
     const state = {};
     if (dashboardParent) state[dashboardParent.id] = "";
@@ -350,25 +358,47 @@ export function PanelTabsProvider({ children, items = [] }) {
     return id;
   }, [activeParent]);
 
-  const closeTab = useCallback(async (tabId) => {
+  const closeTab = useCallback(async (tabId, options = {}) => {
     if (!activeParent) return;
     const childTabs = childrenByParent[activeParent.id] || [];
     const target = childTabs.find((tab) => tab.id === tabId);
-    if (!target?.closable) return;
-    if (!(await confirmDirtyTabs(childTabs.filter((tab) => tab.id === tabId)))) return;
+    if (!target?.closable || closingTabIdsRef.current.has(tabId)) return;
+    if (!options.force && !(await confirmDirtyTabs(childTabs.filter((tab) => tab.id === tabId)))) return;
     const index = childTabs.findIndex((tab) => tab.id === tabId);
     const remaining = childTabs.filter((tab) => tab.id !== tabId);
     const nextTabs = remaining.length ? remaining : [createListTab(activeParent)];
     const fallback = nextTabs[Math.max(0, index - 1)] || nextTabs[0];
 
-    // Jangan panggil setState di dalam updater setState lain: React bisa
-    // menjalankan updater dua kali (StrictMode) dan hasilnya jadi tidak stabil
-    // (tab aktif menunjuk ke tab yang sudah ditutup → halaman tampak nyangkut).
-    setChildrenByParent((current) => ({ ...current, [activeParent.id]: nextTabs }));
+    closingTabIdsRef.current.add(tabId);
+    setClosingTabIds((current) => ({ ...current, [tabId]: true }));
+    clearDirtyTabs([tabId]);
+    if (draftRef.current[tabId]) {
+      const nextDrafts = { ...draftRef.current };
+      delete nextDrafts[tabId];
+      draftRef.current = nextDrafts;
+    }
     if (activeChildByParent[activeParent.id] === tabId) {
       setActiveChildByParent((active) => ({ ...active, [activeParent.id]: fallback?.id || `${activeParent.id}:list` }));
     }
-  }, [activeChildByParent, activeParent, childrenByParent, confirmDirtyTabs]);
+
+    const timer = window.setTimeout(() => {
+      setChildrenByParent((current) => {
+        const remainingTabs = (current[activeParent.id] || []).filter((tab) => tab.id !== tabId);
+        return {
+          ...current,
+          [activeParent.id]: remainingTabs.length ? remainingTabs : [createListTab(activeParent)],
+        };
+      });
+      setClosingTabIds((current) => {
+        const next = { ...current };
+        delete next[tabId];
+        return next;
+      });
+      closingTabIdsRef.current.delete(tabId);
+      closeTimersRef.current.delete(tabId);
+    }, TAB_CLOSE_ANIMATION_MS);
+    closeTimersRef.current.set(tabId, timer);
+  }, [activeChildByParent, activeParent, childrenByParent, clearDirtyTabs, confirmDirtyTabs]);
 
   const updateTab = useCallback((tabId, updates = {}) => {
     if (!tabId) return;
@@ -386,8 +416,8 @@ export function PanelTabsProvider({ children, items = [] }) {
     });
   }, []);
 
-  const closeActiveTab = useCallback(() => {
-    if (activeTab?.closable) closeTab(activeTab.id);
+  const closeActiveTab = useCallback((options = {}) => {
+    if (activeTab?.closable) closeTab(activeTab.id, options);
     else if (activeParent) activateTab(`${activeParent.id}:list`);
   }, [activateTab, activeParent, activeTab, closeTab]);
 
@@ -470,6 +500,7 @@ export function PanelTabsProvider({ children, items = [] }) {
     closeParent,
     tabs,
     allTabs,
+    closingTabIds,
     activeTab,
     activeTabId,
     activateTab,
@@ -489,7 +520,7 @@ export function PanelTabsProvider({ children, items = [] }) {
     markTabClean,
     dirtyTabIds: dirtyTabIdsWithDrafts,
     navigate,
-  }), [activateParent, activateTab, activeParent, activeParentId, activeTab, activeTabId, allTabs, closeActiveTab, closeAllChildren, closeAllParents, closeParent, closeTab, dirtyTabIdsWithDrafts, items, listRevisionByParent, markListDirty, markTabClean, navigate, openCreateTab, openEditTab, openList, openOperationTab, openParent, parentTabs, setTabDirty, setTabDraft, tabs, updateTab]);
+  }), [activateParent, activateTab, activeParent, activeParentId, activeTab, activeTabId, allTabs, closeActiveTab, closeAllChildren, closeAllParents, closeParent, closeTab, closingTabIds, dirtyTabIdsWithDrafts, items, listRevisionByParent, markListDirty, markTabClean, navigate, openCreateTab, openEditTab, openList, openOperationTab, openParent, parentTabs, setTabDirty, setTabDraft, tabs, updateTab]);
 
   return <PanelTabsContext.Provider value={value}>{children}</PanelTabsContext.Provider>;
 }

@@ -5,28 +5,32 @@ declare(strict_types=1);
 namespace App\Domains\Shared\Excel\Application\Exports;
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\WithColumnWidths;
+use Maatwebsite\Excel\Concerns\WithDrawings;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
-use Maatwebsite\Excel\Concerns\WithColumnWidths;
-use Maatwebsite\Excel\Concerns\WithDrawings;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-abstract class BaseExport implements FromCollection, WithHeadings, WithMapping, WithStyles, WithColumnWidths, WithDrawings
+abstract class BaseExport implements FromCollection, WithColumnWidths, WithDrawings, WithHeadings, WithMapping, WithStyles
 {
     protected int $rowHeight = 80;
+
     protected int $imageColumnIndex = 0;
+
     protected string $imagePathColumn = '';
+
     protected int $imageWidth = 60;
+
     protected int $imageHeight = 60;
 
     abstract public function collection(): Collection;
+
     abstract public function headings(): array;
+
     abstract public function map($row): array;
 
     public function drawings(): array
@@ -36,17 +40,20 @@ abstract class BaseExport implements FromCollection, WithHeadings, WithMapping, 
 
         foreach ($rows as $rowIndex => $row) {
             $imagePath = $this->getImagePath($row);
-            if (! $imagePath || ! file_exists(storage_path('app/public/' . $imagePath))) {
+            if (! $imagePath || preg_match('#^https?://#i', (string) $imagePath) === 1) {
+                continue;
+            }
+            if (! Storage::disk('public')->exists(ltrim((string) $imagePath, '/'))) {
                 continue;
             }
 
-            $drawing = new Drawing();
-            $drawing->setName('Image_' . ($rowIndex + 1));
+            $drawing = new Drawing;
+            $drawing->setName('Image_'.($rowIndex + 1));
             $drawing->setDescription('Image');
-            $drawing->setPath(storage_path('app/public/' . $imagePath));
+            $drawing->setPath(Storage::disk('public')->path(ltrim((string) $imagePath, '/')));
             $drawing->setHeight($this->imageHeight);
             $drawing->setWidth($this->imageWidth);
-            $drawing->setCoordinates($this->getColumnLetter($this->imageColumnIndex) . ($rowIndex + 2));
+            $drawing->setCoordinates($this->getColumnLetter($this->imageColumnIndex).($rowIndex + 2));
             $drawing->setOffsetX(5);
             $drawing->setOffsetY(5);
             $drawing->setWorksheet(null);
@@ -61,27 +68,15 @@ abstract class BaseExport implements FromCollection, WithHeadings, WithMapping, 
     {
         $highestColumn = $sheet->getHighestColumn();
         $highestRow = $sheet->getHighestRow();
+        ExcelWorkbookStyles::table($sheet, $highestColumn, $highestRow);
 
-        return [
-            1 => [
-                'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 12],
-                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '0F172A']],
-                'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
-                'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'E2E8F0']]],
-            ],
-            // Rentang harus dibatasi ke kolom yang dipakai. `"2:{$highestRow}"`
-            // berarti seluruh baris (sampai kolom XFD / 16.384 kolom), sehingga
-            // PhpSpreadsheet membuat ratusan ribu sel kosong → export lambat dan
-            // menghabiskan memori (export besar gagal dengan "Allowed memory
-            // size exhausted").
-            "A2:{$highestColumn}{$highestRow}" => [
-                'alignment' => ['vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
-                'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'E2E8F0']]],
-            ],
-            "A1:{$highestColumn}{$highestRow}" => [
-                'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'E2E8F0']]],
-            ],
-        ];
+        if ($this->imagePathColumn !== '') {
+            for ($row = 2; $row <= $highestRow; $row++) {
+                $sheet->getRowDimension($row)->setRowHeight($this->rowHeight);
+            }
+        }
+
+        return [];
     }
 
     public function columnWidths(): array
@@ -117,9 +112,10 @@ abstract class BaseExport implements FromCollection, WithHeadings, WithMapping, 
     {
         $letter = '';
         while ($index >= 0) {
-            $letter = chr(65 + ($index % 26)) . $letter;
+            $letter = chr(65 + ($index % 26)).$letter;
             $index = intdiv($index, 26) - 1;
         }
+
         return $letter;
     }
 
@@ -128,6 +124,7 @@ abstract class BaseExport implements FromCollection, WithHeadings, WithMapping, 
         if (is_string($value)) {
             return strtolower(trim($value));
         }
+
         return $value;
     }
 }

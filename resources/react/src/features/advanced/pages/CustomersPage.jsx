@@ -119,7 +119,7 @@ export default function CustomersPage() {
   };
 
   return <>
-    {editor.open ? <CustomerDetailForm customer={editor.entity || null} admin={admin} onSaved={() => { editor.markListDirty(); editor.completeSave(); editor.close(); toastSuccess("Simpan Pelanggan", editor.entity ? "Pelanggan berhasil diperbarui." : "Pelanggan berhasil ditambahkan."); }} onDeleted={() => { editor.close(); toastSuccess("Hapus Pelanggan", "Pelanggan berhasil dihapus."); }} /> : null}
+    {editor.open ? <CustomerDetailForm customer={editor.entity || null} admin={admin} onSaved={() => { editor.markListDirty(); editor.completeSave(); toastSuccess("Simpan Pelanggan", editor.entity ? "Pelanggan berhasil diperbarui." : "Pelanggan berhasil ditambahkan."); }} onDeleted={() => { editor.close({ force: true }); toastSuccess("Hapus Pelanggan", "Pelanggan berhasil dihapus."); }} /> : null}
     {editor.isListActive ? (
       <ModuleFrame
         title="Pelanggan"

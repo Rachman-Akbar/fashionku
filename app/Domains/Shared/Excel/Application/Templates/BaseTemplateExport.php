@@ -11,12 +11,9 @@ use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithColumnWidths;
 use Maatwebsite\Excel\Concerns\WithDrawings;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
+use App\Domains\Shared\Excel\Application\Exports\ExcelWorkbookStyles;
 
 abstract class BaseTemplateExport implements WithMultipleSheets, FromArray, Export
 {
@@ -40,7 +37,6 @@ abstract class BaseTemplateExport implements WithMultipleSheets, FromArray, Expo
     {
         $sheets = [
             new TemplateSheet($this),
-            new ExampleSheet($this),
             new DescriptionSheet($this),
         ];
 
@@ -48,7 +44,7 @@ abstract class BaseTemplateExport implements WithMultipleSheets, FromArray, Expo
     }
 }
 
-class TemplateSheet implements FromArray, WithTitle, WithStyles, WithColumnWidths, WithDrawings
+class TemplateSheet implements FromArray, WithTitle, WithStyles, WithColumnWidths
 {
     private BaseTemplateExport $parent;
 
@@ -71,28 +67,7 @@ class TemplateSheet implements FromArray, WithTitle, WithStyles, WithColumnWidth
     {
         $columnCount = count($this->parent->getHeadings());
         $lastColumn = $this->getColumnLetter($columnCount - 1);
-
-        $sheet->getStyle("A1:{$lastColumn}1")->applyFromArray([
-            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 12],
-            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '0F172A']],
-            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
-            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'E2E8F0']]],
-        ]);
-
-        $sheet->getStyle("A2:{$lastColumn}100")->applyFromArray([
-            'alignment' => ['vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
-            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'E2E8F0']]],
-        ]);
-
-        $imageColumn = $this->parent->getImageColumnIndex();
-        if ($imageColumn !== -1) {
-            $columnLetter = $this->getColumnLetter($imageColumn);
-            for ($row = 2; $row <= 100; $row++) {
-                $sheet->getRowDimension($row)->setRowHeight(80);
-            }
-        }
-
-        $sheet->freezePane('A2');
+        ExcelWorkbookStyles::table($sheet, $lastColumn, 1);
 
         return [];
     }
@@ -111,28 +86,6 @@ class TemplateSheet implements FromArray, WithTitle, WithStyles, WithColumnWidth
         }
 
         return $widths;
-    }
-
-    public function drawings(): array
-    {
-        $imagePath = $this->parent->getExampleImagePath();
-        $imageColumn = $this->parent->getImageColumnIndex();
-
-        if (! $imagePath || $imageColumn === -1 || ! file_exists($imagePath)) {
-            return [];
-        }
-
-        $drawing = new Drawing();
-        $drawing->setName('Example_Image');
-        $drawing->setDescription('Contoh Gambar');
-        $drawing->setPath($imagePath);
-        $drawing->setHeight(60);
-        $drawing->setWidth(60);
-        $drawing->setCoordinates($this->getColumnLetter($imageColumn) . '2');
-        $drawing->setOffsetX(5);
-        $drawing->setOffsetY(5);
-
-        return [$drawing];
     }
 
     private function getColumnLetter(int $index): string
@@ -177,18 +130,7 @@ class ExampleSheet implements FromArray, WithTitle, WithStyles, WithColumnWidths
         $columnCount = count($this->parent->getHeadings());
         $lastColumn = $this->getColumnLetter($columnCount - 1);
         $rowCount = count($this->parent->getExampleRows()) + 1;
-
-        $sheet->getStyle("A1:{$lastColumn}1")->applyFromArray([
-            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 12],
-            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '0F172A']],
-            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
-            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'E2E8F0']]],
-        ]);
-
-        $sheet->getStyle("A2:{$lastColumn}{$rowCount}")->applyFromArray([
-            'alignment' => ['vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
-            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'E2E8F0']]],
-        ]);
+        ExcelWorkbookStyles::table($sheet, $lastColumn, $rowCount);
 
         $imageColumn = $this->parent->getImageColumnIndex();
         if ($imageColumn !== -1) {
@@ -275,6 +217,9 @@ class DescriptionSheet implements FromArray, WithTitle, WithStyles
     public function array(): array
     {
         $rows = [
+            ['PANDUAN IMPORT ' . strtoupper(str_replace(['-', '_'], ' ', $this->parent->getSheetName())), '', '', ''],
+            ['', '', '', 'Data pada template ini mengikuti kolom yang dijelaskan di bawah.'],
+            ['PENJELASAN KOLOM', '', '', ''],
             ['Nama Kolom', 'Wajib / Opsional', 'Format Data', 'Keterangan & Aturan Relasi'],
         ];
 
@@ -293,38 +238,8 @@ class DescriptionSheet implements FromArray, WithTitle, WithStyles
 
     public function styles(Worksheet $sheet): array
     {
-        $columnCount = 4;
-        $lastColumn = $this->getColumnLetter($columnCount - 1);
-        $rowCount = count($this->parent->getColumnDescriptions()) + 1;
-
-        $sheet->getStyle("A1:{$lastColumn}1")->applyFromArray([
-            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 12],
-            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '0F172A']],
-            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
-            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'E2E8F0']]],
-        ]);
-
-        $sheet->getStyle("A2:{$lastColumn}{$rowCount}")->applyFromArray([
-            'alignment' => ['vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
-            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'E2E8F0']]],
-        ]);
-
-        for ($col = 0; $col < $columnCount; $col++) {
-            $sheet->getColumnDimension($this->getColumnLetter($col))->setWidth(30);
-        }
-
-        $sheet->freezePane('A2');
+        ExcelWorkbookStyles::guide($sheet, $this->array());
 
         return [];
-    }
-
-    private function getColumnLetter(int $index): string
-    {
-        $letter = '';
-        while ($index >= 0) {
-            $letter = chr(65 + ($index % 26)) . $letter;
-            $index = intdiv($index, 26) - 1;
-        }
-        return $letter;
     }
 }

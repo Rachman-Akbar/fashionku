@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useNotificationCenter } from "@/shared/notifications/NotificationCenterContext";
 import { showSuccess } from "@/shared/utils/sweetAlert";
+import { usePanelTabs } from "@/shared/layout/tabs";
 
 const actionIdRef = { current: 0 };
 const SUCCESS_DISMISS_MS = 2500;
@@ -23,6 +24,7 @@ function generateActionId() {
  */
 export function useAdminActionTracker() {
   const center = useNotificationCenter();
+  const panelTabs = usePanelTabs();
   const pendingRef = useRef(new Map());
   const [, forceRender] = useState(0);
 
@@ -71,10 +73,12 @@ export function useAdminActionTracker() {
     // Tutup tab/modal lebih dulu agar terasa langsung, tanpa menunggu proses.
     if (typeof actionData.onStart === "function") {
       actionData.onStart(id);
+    } else {
+      panelTabs?.closeActiveTab({ force: true });
     }
 
     return id;
-  }, [center]);
+  }, [center, panelTabs]);
 
   const updateActionProgress = useCallback((id, progress, message) => {
     const action = pendingRef.current.get(id);

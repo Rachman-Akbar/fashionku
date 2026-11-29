@@ -482,7 +482,7 @@ export default function SchedulePage() {
       } else {
         await createMutation.mutateAsync(payload);
       }
-      closeEditor();
+      editor.completeSave();
       schedulesQuery.refetch();
     } catch {
       // handled by mutation hooks
@@ -506,6 +506,7 @@ export default function SchedulePage() {
     try {
       await deleteMutation.mutateAsync(deleteTarget.id);
       setDeleteTarget(null);
+      if (editor.entity && String(editor.entity.id) === String(deleteTarget.id)) editor.close({ force: true });
       schedulesQuery.refetch();
     } catch {
       // handled by mutation hook

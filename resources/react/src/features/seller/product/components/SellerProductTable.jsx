@@ -13,13 +13,14 @@ import { toTitleCase } from "@/shared/utils/textFormatter";
 export const PRODUCT_TABLE_COLUMNS = [
   { key: "expand", label: "Open", width: 60, minWidth: 56 },
   { key: "product", label: "Produk" },
+  { key: "category", label: "Kategori" },
   { key: "mode", label: "Mode" },
   { key: "price", label: "Harga" },
   { key: "stock", label: "Stok" },
   { key: "active", label: "Status" },
 ];
 
-const widths = { expand: 60, product: 330, mode: 160, price: 170, stock: 150, active: 180 };
+const widths = { expand: 60, product: 330, category: 220, mode: 160, price: 170, stock: 150, active: 180 };
 
 export const SellerProductTable = memo(function SellerProductTable({
   rows,
@@ -201,12 +202,14 @@ export const SellerProductTable = memo(function SellerProductTable({
             <div className="h-11 w-11 shrink-0 overflow-hidden bg-slate-100">{product.thumbnail ? <img src={product.thumbnail} alt={product.name} className="h-full w-full object-cover" loading="lazy" /> : null}</div>
             <div className="min-w-0">
               <p className="truncate font-extrabold text-slate-900">{toTitleCase(product.name)}</p>
-              <p className="mt-0.5 truncate text-xs text-slate-500">{product.sku || "SKU otomatis"}</p>
+              <p className="mt-0.5 truncate text-xs text-slate-500">Kode produk: {product.code || "-"}</p>
+              <p className="truncate text-[11px] text-slate-400">SKU: {product.sku || "otomatis"}</p>
             </div>
           </div>
         </td>
       );
     }
+    if (column.key === "category") return <td key={column.key} className="truncate px-4 py-3 text-slate-600" title={product.category || ""}>{product.category || "-"}</td>;
     if (column.key === "mode") return <td key={column.key} className="truncate px-4 py-3 text-slate-600">{product.mode === "variant" ? `${product.variants.length} variant` : "Tanpa variant"}</td>;
     if (column.key === "price") return <td key={column.key} className="px-4 py-3 font-bold text-slate-800">{formatPrice(product.price)}</td>;
     if (column.key === "stock") return <td key={column.key} className="px-4 py-3"><div className="flex items-center gap-[5px]"><p className="text-sm font-extrabold text-slate-800">{product.stock.toLocaleString("id-ID")}</p>{product.minStock > 0 && Number(product.stock) <= Number(product.minStock) ? <span title={`Di bawah minimal stok ${product.minStock.toLocaleString("id-ID")}`} className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-700"><span className="material-symbols-outlined text-[12px]">priority_high</span>Restock</span> : null}</div>{product.poStock > 0 ? <p className="text-[11px] font-bold text-amber-600">PO {product.poStock.toLocaleString("id-ID")}</p> : null}<p className="text-[11px] text-slate-400">Total {product.totalStock.toLocaleString("id-ID")}{product.minStock > 0 ? ` · Min ${product.minStock.toLocaleString("id-ID")}` : ""}</p></td>;
@@ -271,7 +274,7 @@ export const SellerProductTable = memo(function SellerProductTable({
             const expanded = isExpanded(product);
             return (
               <Fragment key={product.id}>
-                <tr onClick={() => onEdit(product)} className={`relative ${inactive ? "bg-slate-50 opacity-60 saturate-50" : ""} cursor-pointer hover:bg-slate-50`} title="Klik untuk edit">
+                <tr onClick={selectionEnabled ? () => onToggleRow?.(product.id) : () => onEdit(product)} className={`relative ${inactive ? "bg-slate-50 opacity-60 saturate-50" : ""} cursor-pointer hover:bg-slate-50`} title={selectionEnabled ? "Klik untuk memilih" : "Klik untuk edit"}>
                   <TableSelectionCell enabled={selectionEnabled} checked={selectedIds.has(String(product.id))} onToggle={() => onToggleRow?.(product.id)} />
                   {layout.orderedColumns.map((column) => renderCell(column, product))}
                 </tr>

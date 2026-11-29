@@ -135,11 +135,20 @@ export default function AdminOrdersPage() {
     <>
       {editor.open ? (
         editor.entity ? (
-          <OrderDetailForm row={editor.entity} onSaved={() => ordersQuery.refetch()} />
+          <OrderDetailForm
+            row={editor.entity}
+            onSaved={() => {
+              editor.completeSave();
+              ordersQuery.refetch();
+            }}
+          />
         ) : (
           <ManualOrderForm
             onClose={editor.close}
-            onSaved={() => ordersQuery.refetch()}
+            onSaved={() => {
+              editor.completeSave();
+              ordersQuery.refetch();
+            }}
           />
         )
       ) : (

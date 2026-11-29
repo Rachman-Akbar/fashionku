@@ -21,9 +21,9 @@ export function useEntityEditor(options = {}) {
     setLocalState({ open: true, entity });
   }, [options, tabs]);
 
-  const close = useCallback(() => {
+  const close = useCallback((closeOptions = {}) => {
     if (tabs) {
-      tabs.closeActiveTab();
+      tabs.closeActiveTab(closeOptions);
       return;
     }
     setLocalState({ open: false, entity: null });
@@ -32,7 +32,7 @@ export function useEntityEditor(options = {}) {
   const completeSave = useCallback(() => {
     if (tabs?.activeTab && (tabs.activeTab.type === "create" || tabs.activeTab.type === "edit")) {
       tabs.markTabClean?.(tabs.activeTab.id);
-      tabs.closeActiveTab();
+      tabs.closeActiveTab({ force: true });
       return;
     }
     if (!tabs && localState.entity) {

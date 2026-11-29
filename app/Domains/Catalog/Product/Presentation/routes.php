@@ -60,6 +60,7 @@ Route::middleware(['auth:sanctum', 'active.user', 'verified.email', 'active.role
         Route::delete('/{productId}/variants/{variantId}', [ProductVariantController::class, 'destroy'])->whereNumber('productId')->whereNumber('variantId')->name('variants.destroy');
         Route::get('/{productId}/costing', [ProductCostingController::class, 'show'])->whereNumber('productId')->name('costing.show');
         Route::put('/{productId}/costing', [ProductCostingController::class, 'update'])->whereNumber('productId')->name('costing.update');
+        Route::put('/{productId}/costing/variants', [ProductCostingController::class, 'updateVariants'])->whereNumber('productId')->name('costing.variants.update');
     });
 
 Route::middleware(['auth:sanctum', 'active.user', 'verified.email', 'active.role:admin'])
@@ -72,4 +73,5 @@ Route::middleware(['auth:sanctum', 'active.user', 'verified.email', 'active.role
         Route::delete('/{id}', [ProductController::class, 'adminDestroy'])->whereNumber('id')->name('destroy');
         Route::get('/{productId}/costing', [ProductCostingController::class, 'show'])->whereNumber('productId')->name('costing.show');
         Route::put('/{productId}/costing', [ProductCostingController::class, 'update'])->whereNumber('productId')->name('costing.update');
+        Route::put('/{productId}/costing/variants', [ProductCostingController::class, 'updateVariants'])->whereNumber('productId')->name('costing.variants.update');
     });

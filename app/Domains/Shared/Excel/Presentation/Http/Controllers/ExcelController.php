@@ -8,6 +8,7 @@ use App\Domains\Catalog\Category\Application\Excel\CategoryExport;
 use App\Domains\Catalog\Category\Application\Excel\CategoryImport;
 use App\Domains\Catalog\Category\Application\Excel\CategoryTemplateExport;
 use App\Domains\Catalog\Category\Application\Services\CategoryTreeService;
+use App\Domains\Catalog\Product\Application\Excel\ProductExampleExport;
 use App\Domains\Catalog\Product\Application\Excel\ProductExport;
 use App\Domains\Catalog\Product\Application\Excel\ProductImport;
 use App\Domains\Catalog\Product\Application\Excel\ProductTemplateExport;
@@ -38,6 +39,8 @@ use App\Domains\Seller\Stock\Application\Excel\StockExport;
 use App\Domains\Seller\Stock\Application\Excel\StockImport;
 use App\Domains\Seller\Stock\Application\Excel\StockTemplateExport;
 use App\Domains\Shared\Excel\Application\Exports\ErrorExport;
+use App\Domains\Shared\Excel\Application\Templates\BaseTemplateExport;
+use App\Domains\Shared\Excel\Application\Templates\TemplateExampleExport;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -68,6 +71,9 @@ final class ExcelController extends Controller
             'import' => CategoryImport::class,
             'template' => CategoryTemplateExport::class,
             'label' => 'Kategori',
+            // Export terpilih membangun query sendiri, jadi relasi induk wajib
+            // di-eager load agar kategori_level_1..3 terisi di file.
+            'eager' => ['parent.parent'],
         ],
         'raw-material' => [
             'export' => RawMaterialExport::class,
@@ -130,13 +136,54 @@ final class ExcelController extends Controller
         return Excel::download($export, $filename);
     }
 
+    public function examples(Request $request, string $module, string $case): BinaryFileResponse
+    {
+        $config = $this->getModuleConfig($module);
+
+        if ($module === 'product') {
+            $validCases = [
+                ProductExampleExport::CASE_UMUM,
+                ProductExampleExport::CASE_STOK_HPP,
+                ProductExampleExport::CASE_STOK_HPP_VARIAN,
+                ProductExampleExport::CASE_HPP_PRODUK,
+                ProductExampleExport::CASE_HPP_VARIAN,
+                ProductExampleExport::CASE_HPP_KEDUANYA,
+                ProductExampleExport::CASE_SEMUA,
+            ];
+
+            if (! in_array($case, $validCases, true)) {
+                abort(404, "Contoh import {$case} tidak tersedia.");
+            }
+
+            $export = new ProductExampleExport($case);
+        } else {
+            if ($case !== 'default') {
+                abort(404, "Contoh import {$case} tidak tersedia.");
+            }
+
+            $templateClass = $config['template'];
+            $template = new $templateClass;
+            if (! $template instanceof BaseTemplateExport) {
+                abort(404, "Contoh import {$module} tidak tersedia.");
+            }
+
+            $export = new TemplateExampleExport($template);
+        }
+
+        $filename = "{$module}-contoh-import-{$case}.xlsx";
+
+        return Excel::download($export, $filename);
+    }
+
     public function export(Request $request, string $module): BinaryFileResponse
     {
         $config = $this->getModuleConfig($module);
 
         $request->validate([
             'ids' => 'nullable|array',
-            'ids.*' => 'nullable|integer',
+            // ID baris bisa integer (produk, kategori) atau UUID (pengguna),
+            // jadi jangan dipaksa integer.
+            'ids.*' => 'nullable',
             'filters' => 'nullable|array',
         ]);
 
@@ -176,11 +223,17 @@ final class ExcelController extends Controller
             $import->importMode = $request->input('import_mode', 'upsert');
         }
 
+        if ($import instanceof ProductImport) {
+            $import->selectImportSheets($this->getWorkbookSheetNames($file->getRealPath()));
+            $import->setWorkbookPath($file->getRealPath());
+        }
+
         Excel::import($import, $file);
 
         $successCount = $import->getImportedCount();
         $errorCount = $import->getFailedCount();
         $skippedCount = method_exists($import, 'getSkippedCount') ? (int) $import->getSkippedCount() : 0;
+        $warnings = method_exists($import, 'getWarnings') ? $import->getWarnings() : [];
         $errors = $import->getErrors();
 
         // Hasil import SELALU dikembalikan sebagai JSON supaya UI bisa
@@ -206,6 +259,7 @@ final class ExcelController extends Controller
                 'skipped_count' => $skippedCount,
                 'error_file' => $errorFile,
                 'errors' => $this->summarizeErrors($errors),
+                'warnings' => array_map(fn (array $warning): array => ['message' => $warning['message']], $warnings),
             ],
         ]);
     }
@@ -224,7 +278,10 @@ final class ExcelController extends Controller
         $importMode = $request->input('import_mode', 'upsert');
 
         if ($module === 'product') {
-            return $this->previewProduct($file->getRealPath(), $importMode);
+            $import = new ProductImport;
+            $sheetNames = $import->selectImportSheets($this->getWorkbookSheetNames($file->getRealPath()));
+
+            return $this->previewProduct($file->getRealPath(), $importMode, $sheetNames);
         }
 
         if ($module === 'category') {
@@ -472,7 +529,11 @@ final class ExcelController extends Controller
         $query = $model->newQuery();
 
         if (! empty($ids)) {
-            $query->whereIn($import->databaseKeyColumn(), $ids);
+            // `ids` dari UI selalu primary key baris, bukan kode unik import
+            // (email, code, sku, order_number, ...). Memakai
+            // databaseKeyColumn() membuat export terpilih kosong untuk modul
+            // yang kunci impornya bukan id.
+            $query->whereIn($model->getKeyName(), $ids);
         }
 
         foreach ($filters as $column => $value) {
@@ -506,22 +567,32 @@ final class ExcelController extends Controller
         return $value === '' ? [] : array_map('trim', explode(';', $value));
     }
 
-    private function previewProduct(string $path, string $importMode): JsonResponse
+    private function getWorkbookSheetNames(string $path): array
     {
-        $spreadsheet = IOFactory::load($path);
+        return IOFactory::createReaderForFile($path)->listWorksheetNames($path);
+    }
+
+    private function previewProduct(string $path, string $importMode, array $sheetNames): JsonResponse
+    {
+        $reader = IOFactory::createReaderForFile($path);
+        $reader->setLoadSheetsOnly($sheetNames);
+        $spreadsheet = $reader->load($path);
         $service = app(CategoryTreeService::class);
 
-        $productSheet = $spreadsheet->getSheetByName('template_produk')
+        $productSheet = $spreadsheet->getSheetByName('template_impor')
+            ?? $spreadsheet->getSheetByName('template_produk_umum')
+            ?? $spreadsheet->getSheetByName('template_produk')
             ?? $spreadsheet->getSheetByName('produk')
             ?? $spreadsheet->getSheet(0);
         $bomSheet = $spreadsheet->getSheetByName('template_resep_hpp')
+            ?? $spreadsheet->getSheetByName('template_hpp')
             ?? $spreadsheet->getSheetByName('template_bahan_baku')
             ?? $spreadsheet->getSheetByName('bahan_baku');
 
         $productRows = $productSheet->toArray(null, true, true, false);
         $headers = array_map(fn ($value): string => strtolower(trim((string) $value)), array_shift($productRows) ?? []);
 
-        $requiredColumns = ['kode_produk', 'nama_produk', 'kode_sku_varian'];
+        $requiredColumns = ['nama_produk', 'kode_sku_varian'];
         $missingHeaders = array_diff($requiredColumns, $headers);
         if ($missingHeaders !== []) {
             return response()->json([
@@ -556,18 +627,13 @@ final class ExcelController extends Controller
             }
 
             $errors = [];
-            $code = trim((string) ($data['kode_produk'] ?? ''));
             $name = trim((string) ($data['nama_produk'] ?? ''));
             $sku = trim((string) ($data['kode_sku_varian'] ?? ''));
 
-            if ($code === '') {
-                $errors[] = "Baris {$rowNumber}: kode_produk wajib diisi.";
-            }
             if ($name === '') {
                 $errors[] = "Baris {$rowNumber}: nama_produk wajib diisi.";
             }
             foreach ([
-                'kode_produk' => 100,
                 'nama_produk' => 255,
                 'kode_sku_varian' => 100,
                 'nama_varian' => 255,
@@ -595,42 +661,27 @@ final class ExcelController extends Controller
                 }
             }
 
-            $codeKey = strtolower($code);
-            $product = $code === ''
+            $nameKey = strtolower($name);
+            $product = $name === ''
                 ? null
-                : DB::table('products')->whereRaw('LOWER(TRIM(code)) = ?', [$codeKey])->first(['id']);
+                : DB::table('products')->whereRaw('LOWER(TRIM(name)) = ?', [$nameKey])->first(['id']);
             if ($importMode === 'create' && $product) {
-                $errors[] = "Baris {$rowNumber}: kode produk {$code} sudah terdaftar.";
-            }
-            $nameOwner = $name === ''
-                ? null
-                : DB::table('products')->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($name)])
-                    ->when($product, fn ($query) => $query->where('id', '!=', $product->id))
-                    ->first(['id']);
-            if ($importMode === 'create' && $nameOwner) {
-                $errors[] = "Baris {$rowNumber}: nama produk {$name} sudah digunakan.";
-            }
-            if ($importMode === 'upsert' && $product && $nameOwner) {
-                $errors[] = "Baris {$rowNumber}: nama produk {$name} sudah dipakai produk lain.";
+                $errors[] = "Baris {$rowNumber}: produk dengan nama {$name} sudah terdaftar.";
             }
             if ($importMode === 'update' && ! $product) {
-                $errors[] = "Baris {$rowNumber}: kode produk {$code} tidak ditemukan.";
+                $errors[] = "Baris {$rowNumber}: produk dengan nama {$name} tidak ditemukan.";
             }
 
-            if ($sku === '') {
-                if ($importMode === 'update') {
-                    $errors[] = "Baris {$rowNumber}: kode_sku_varian wajib diisi pada mode Update.";
-                }
-            } else {
+            if ($sku !== '') {
                 $skuKey = strtolower($sku);
                 $existingSku = ProductVariantModel::query()
                     ->whereRaw('LOWER(TRIM(sku)) = ?', [$skuKey])
                     ->first();
 
-                if (isset($seenSkus[$skuKey]) && $seenSkus[$skuKey] !== $codeKey) {
+                if (isset($seenSkus[$skuKey]) && $seenSkus[$skuKey] !== $nameKey) {
                     $errors[] = "Baris {$rowNumber}: SKU varian {$sku} digunakan oleh lebih dari satu produk dalam file.";
                 } else {
-                    $seenSkus[$skuKey] = $codeKey;
+                    $seenSkus[$skuKey] = $nameKey;
                 }
 
                 if ($importMode === 'create' && $existingSku) {
@@ -638,11 +689,9 @@ final class ExcelController extends Controller
                 }
                 if ($importMode === 'update' && ! $existingSku) {
                     $errors[] = "Baris {$rowNumber}: SKU varian {$sku} tidak ditemukan.";
-                } elseif ($importMode === 'update' && $existingSku && $product
+                } elseif ($existingSku && $product
                     && (int) $existingSku->product_id !== (int) $product->id) {
-                    $errors[] = "Baris {$rowNumber}: SKU varian {$sku} bukan milik produk {$code}.";
-                } elseif ($existingSku && $product && (int) $existingSku->product_id !== (int) $product->id) {
-                    $errors[] = "Baris {$rowNumber}: SKU varian {$sku} sudah dipakai produk lain.";
+                    $errors[] = "Baris {$rowNumber}: SKU varian {$sku} bukan milik produk {$name}.";
                 }
             }
 
@@ -910,15 +959,20 @@ final class ExcelController extends Controller
 
         $request->validate([
             'ids' => 'required|array|min:1',
-            'ids.*' => 'required|integer',
+            // ID baris bisa integer (produk, kategori) atau UUID (pengguna),
+            // jadi jangan dipaksa integer.
+            'ids.*' => 'required',
         ]);
 
         $ids = $request->input('ids');
 
         $modelClass = $config['import'];
         $import = new $modelClass;
-        $table = $import->modelInstance()->getTable();
-        $keyColumn = $import->databaseKeyColumn();
+        $model = $import->modelInstance();
+        $table = $model->getTable();
+        // Sama seperti export terpilih: ids adalah primary key baris, bukan
+        // kunci unik import (mis. users.email atau orders.order_number).
+        $keyColumn = $model->getKeyName();
 
         $deleted = DB::table($table)->whereIn($keyColumn, $ids)->delete();
 

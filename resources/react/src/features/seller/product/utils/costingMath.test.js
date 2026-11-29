@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeCostingTotals } from "@/features/seller/product/utils/costingMath";
+import { computeCostingTotals, computeVariantCostingTotals } from "@/features/seller/product/utils/costingMath";
 
 describe("computeCostingTotals (HPP & harga jual saran)", () => {
   it("margin 0% membuat harga jual saran sama dengan HPP", () => {
@@ -56,5 +56,22 @@ describe("computeCostingTotals (HPP & harga jual saran)", () => {
 
     expect(totals.hpp).toBe(5460);
     expect(totals.suggestedWhole).toBe(5460);
+  });
+
+  it("menambahkan HPP umum per unit ke resep variant sebelum menghitung harga saran", () => {
+    const general = computeCostingTotals({
+      materialCost: 600,
+      laborCost: 100,
+      overheadCost: 100,
+      yieldQuantity: 2,
+    });
+    const variant = computeVariantCostingTotals({
+      generalHpp: general.hpp,
+      variantMaterialCost: 375,
+      marginPercent: 20,
+    });
+
+    expect(variant.hpp).toBe(775);
+    expect(variant.suggestedWhole).toBe(930);
   });
 });

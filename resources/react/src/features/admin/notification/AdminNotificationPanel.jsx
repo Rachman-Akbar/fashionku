@@ -116,6 +116,13 @@ export function AdminNotificationPanel({
     [filteredItems],
   );
 
+  // Notifikasi gagal (mis. gagal menyimpan) tidak hilang sendiri; tombol
+  // Kosongkan ikut membersihkannya bersama peringatan badge.
+  const clearableItems = useMemo(
+    () => filteredItems.filter((item) => item.alert || (item.live && isFailedNotification(item))),
+    [filteredItems],
+  );
+
   const tabCounts = useMemo(() => ({
     antrean: items.filter((item) => getTabForItem(item) === "antrean").length,
     marketplace: items.filter((item) => getTabForItem(item) === "marketplace").length,
@@ -142,12 +149,12 @@ export function AdminNotificationPanel({
     successItems.forEach((item) => onDelete?.(item.id));
   }, [successItems, onDelete]);
 
-  // Kosongkan: hapus item peringatan (badge) yang sudah diwakilkan.
+  // Kosongkan: hapus item peringatan (badge) dan notifikasi gagal yang masih tampil.
   const handleClear = useCallback(() => {
-    if (!alertItems.length) return;
-    alertItems.forEach((item) => onDelete?.(item.id));
+    if (!clearableItems.length) return;
+    clearableItems.forEach((item) => onDelete?.(item.id));
     markHppSeen();
-  }, [alertItems, onDelete]);
+  }, [clearableItems, onDelete]);
 
   const renderActions = (item) => {
     if (isProcessingNotification(item)) return null;
@@ -255,12 +262,12 @@ export function AdminNotificationPanel({
         <button
           type="button"
           onClick={handleClear}
-          disabled={alertItems.length === 0}
-          title="Kosongkan peringatan (badge) yang sudah diwakilkan"
+          disabled={clearableItems.length === 0}
+          title="Kosongkan peringatan dan notifikasi gagal"
           className="flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-extrabold text-slate-500 transition-colors hover:bg-slate-100 hover:text-rose-600 disabled:pointer-events-none disabled:opacity-40"
         >
           <span className="material-symbols-outlined text-[15px]">delete_sweep</span>
-          Kosongkan{alertItems.length ? ` (${alertItems.length})` : ""}
+          Kosongkan{clearableItems.length ? ` (${clearableItems.length})` : ""}
         </button>
         <button
           type="button"

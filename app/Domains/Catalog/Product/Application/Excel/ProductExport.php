@@ -76,12 +76,12 @@ final class ProductMainExportSheet extends BaseExport implements WithTitle
                     ->implode(', ');
 
                 $rows->push([
-                    'code' => $product->code ?? '',
+                    // 'thumbnail' = path lokal mentah (dipakai WithDrawings),
+                    // 'image_cell' = nilai sel yang bisa dibaca ulang saat import.
                     'thumbnail' => $product->thumbnail ?? '',
+                    'image_cell' => $this->imageCellValue($product->thumbnail),
                     'name' => $product->name ?? '',
-                    'kategori_level_1' => Str::lower(trim((string) ($path[0] ?? ''))),
-                    'kategori_level_2' => Str::lower(trim((string) ($path[1] ?? ''))),
-                    'kategori_level_3' => Str::lower(trim((string) ($path[2] ?? ''))),
+                    'kategori' => $product->primaryCategory?->name ?? '',
                     'sku' => $variant?->sku ?? '',
                     'attributes' => $attributes,
                     'price' => $variant?->price ?? 0,
@@ -95,15 +95,30 @@ final class ProductMainExportSheet extends BaseExport implements WithTitle
         return $this->cachedRows = $rows;
     }
 
+    /**
+     * Kolom gambar harus bisa dibaca ulang saat import. Gambar yang tersimpan
+     * di disk lokal ditulis sebagai URL absolut (selain tetap disematkan
+     * sebagai drawing), dan thumbnail berupa URL eksternal ditulis apa adanya.
+     */
+    private function imageCellValue(?string $thumbnail): string
+    {
+        $thumbnail = trim((string) $thumbnail);
+        if ($thumbnail === '') {
+            return '';
+        }
+        if (str_starts_with($thumbnail, 'http://') || str_starts_with($thumbnail, 'https://')) {
+            return $thumbnail;
+        }
+
+        return url('storage/'.ltrim($thumbnail, '/'));
+    }
+
     public function headings(): array
     {
         return [
-            'kode_produk',
-            'gambar',
             'nama_produk',
-            'kategori_level_1',
-            'kategori_level_2',
-            'kategori_level_3',
+            'gambar',
+            'kategori',
             'kode_sku_varian',
             'atribut_varian',
             'harga',
@@ -116,12 +131,9 @@ final class ProductMainExportSheet extends BaseExport implements WithTitle
     public function map($row): array
     {
         return [
-            $row['code'],
-            $row['thumbnail'],
             $row['name'],
-            $row['kategori_level_1'],
-            $row['kategori_level_2'],
-            $row['kategori_level_3'],
+            $row['image_cell'],
+            $row['kategori'],
             $row['sku'],
             $row['attributes'],
             $row['price'],

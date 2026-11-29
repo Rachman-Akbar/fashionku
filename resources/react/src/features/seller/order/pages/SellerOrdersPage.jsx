@@ -107,10 +107,13 @@ export default function SellerOrdersPage() {
         editor.entity ? (
           <OrderDetailForm
             row={editor.entity}
-            onSaved={() => ordersQuery.refetch()}
+            onSaved={() => {
+              editor.completeSave();
+              ordersQuery.refetch();
+            }}
             onDeleted={() => {
               toastSuccess("Hapus Pesanan", "Pesanan berhasil dihapus.");
-              editor.close();
+              editor.close({ force: true });
               ordersQuery.refetch();
             }}
           />
@@ -119,6 +122,7 @@ export default function SellerOrdersPage() {
             onClose={editor.close}
             onSaved={() => {
               toastSuccess("Order Manual", "Order manual berhasil dibuat.");
+              editor.completeSave();
               ordersQuery.refetch();
             }}
           />

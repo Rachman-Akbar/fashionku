@@ -83,31 +83,33 @@ export const RecordCardGrid = memo(function RecordCardGrid({
               .slice(0, 8)
               .map((column) => ({ label: column.label, render: (item) => valueOf(column, item) }));
 
-        return (
-          <div
-            key={String(id)}
-            onClick={onRowClick ? () => onRowClick(row) : undefined}
-            title={onRowClick ? onRowClickLabel : undefined}
-            className={cn(
-              "group relative flex flex-col overflow-hidden bg-white ring-1 ring-slate-200 transition hover:-translate-y-0.5 hover:shadow-md",
-              onRowClick && "cursor-pointer",
-              inactive && "opacity-60 saturate-50",
-            )}
-          >
-            {selectionEnabled && (!isRowSelectable || isRowSelectable(row)) ? (
-              <label
-                className="absolute left-1.5 top-1.5 z-10 flex h-6 w-6 cursor-pointer items-center justify-center rounded-[6px] bg-white/90 shadow-sm ring-1 ring-slate-200"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <input
-                  type="checkbox"
-                  checked={selected}
-                  onChange={() => onToggleRow?.(row?.id ?? id)}
-                  className="h-3.5 w-3.5 accent-emerald-600"
-                  aria-label="Pilih data"
-                />
-              </label>
-            ) : null}
+          return (
+            <div
+              key={String(id)}
+              onClick={
+                selectionEnabled && (!isRowSelectable || isRowSelectable(row))
+                  ? () => onToggleRow?.(row?.id ?? id)
+                  : onRowClick ? () => onRowClick(row) : undefined
+              }
+              title={onRowClick ? onRowClickLabel : undefined}
+              className={cn(
+                "group relative flex flex-col overflow-hidden bg-white ring-1 ring-slate-200 transition hover:-translate-y-0.5 hover:shadow-md",
+                selectionEnabled && (!isRowSelectable || isRowSelectable(row)) ? "cursor-pointer" : onRowClick && "cursor-pointer",
+                inactive && "opacity-60 saturate-50",
+              )}
+            >
+              {selectionEnabled && (!isRowSelectable || isRowSelectable(row)) ? (
+                <label className="absolute left-1.5 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-[6px] bg-white/90 shadow-sm ring-1 ring-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={selected}
+                    onChange={() => onToggleRow?.(row?.id ?? id)}
+                    onClick={(event) => event.stopPropagation()}
+                    className="h-3.5 w-3.5 accent-emerald-600"
+                    aria-label="Pilih data"
+                  />
+                </label>
+              ) : null}
 
             {mediaUrl ? (
               <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-100">

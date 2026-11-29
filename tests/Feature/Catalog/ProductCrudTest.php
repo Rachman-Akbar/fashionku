@@ -6,6 +6,7 @@ namespace Tests\Feature\Catalog;
 
 use App\Domains\Catalog\Product\Infrastructure\Persistence\Models\ProductModel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\InteractsAsUser;
 use Tests\TestCase;
 
@@ -65,6 +66,40 @@ class ProductCrudTest extends TestCase
             ->all();
 
         $this->assertContains('Tas Ransel', $names);
+    }
+
+    public function test_admin_product_list_loads_variant_stock_fields(): void
+    {
+        $this->actingAsSeller();
+
+        $this->postJson('/api/v1/catalog/admin/products', [
+            'name' => 'Stok Dashboard',
+            'price' => 100000,
+            'stock' => 3,
+        ])->assertOk();
+
+        $this->getJson('/api/v1/catalog/admin/products')
+            ->assertOk()
+            ->assertJsonFragment(['name' => 'Stok Dashboard']);
+    }
+
+    public function test_product_search_finds_imported_product_code(): void
+    {
+        $this->actingAsSeller();
+
+        $productId = $this->postJson('/api/v1/catalog/seller/products', [
+            'name' => 'Produk Kode Import',
+            'price' => 100000,
+        ])->assertOk()->json('data.id');
+
+        DB::table('products')->where('id', $productId)->update(['code' => 'PRD-CASE-01']);
+
+        $response = $this->getJson('/api/v1/catalog/seller/products?search=PRD-CASE-01');
+
+        $response->assertOk()->assertJsonFragment([
+            'code' => 'PRD-CASE-01',
+            'name' => 'Produk Kode Import',
+        ]);
     }
 
     public function test_buyer_cannot_create_product(): void

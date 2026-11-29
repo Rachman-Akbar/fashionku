@@ -18,7 +18,7 @@ import { resolveTableValue } from "@/shared/utils/tableData";
 import { buildColumnFilterConfig, filterRowsByColumnFilters } from "@/shared/utils/columnFilters";
 import { useRefreshOnListActivation } from "@/shared/hooks/useRefreshOnListActivation";
 import { useNotificationCenter } from "@/shared/notifications/NotificationCenterContext";
-import { getSellerProductError, useDeleteSellerProduct, useSellerProducts, useUpdateSellerProduct } from "@/features/seller/product/services/sellerProductService";
+import { getSellerProductError, useDeleteSellerProduct, useSellerProductCategories, useSellerProducts, useUpdateSellerProduct } from "@/features/seller/product/services/sellerProductService";
 import { ExcelActionButtons } from "@/shared/excel";
 
 const PER_PAGE = 20;
@@ -63,6 +63,7 @@ export default function SellerProductsPage() {
     ...(columnFilters.stock.status === "low" ? { low_stock: true } : {}),
     ...(columnFilters.stock.status === "safe" ? { safe_stock: true } : {}),
   });
+  const categoriesQuery = useSellerProductCategories();
   const deleteMutation = useDeleteSellerProduct();
   const quickUpdateMutation = useUpdateSellerProduct();
   const isInitialLoading = productsQuery.isLoading && !productsQuery.data;
@@ -75,7 +76,20 @@ export default function SellerProductsPage() {
     }
   };
   useRefreshOnListActivation({ isListActive: editor.isListActive, listRevision: editor.listRevision, refetch: productsQuery.refetch });
-  const rows = productsQuery.data?.rows || [];
+  const categoryPaths = useMemo(
+    () => new Map((categoriesQuery.data || []).map((category) => [Number(category.id), category.path])),
+    [categoriesQuery.data],
+  );
+  const rows = useMemo(
+    () => (productsQuery.data?.rows || []).map((product) => ({
+      ...product,
+      category: categoryPaths.get(Number(product.categoryId))
+        || product.raw?.primary_category?.name
+        || product.raw?.category_name
+        || "",
+    })),
+    [categoryPaths, productsQuery.data?.rows],
+  );
   // Nilai kolom untuk filter client-side.
   const filterValueOf = useCallback((row, key) => resolveTableValue(row, key), []);
   // Hanya kolom yang relevan untuk marketplace single-store. Kolom teknis dari
@@ -108,7 +122,7 @@ export default function SellerProductsPage() {
       await deleteMutation.mutateAsync(deleteTarget.id);
       editor.markListDirty();
       setDeleteTarget(null);
-      editor.close();
+      editor.close({ force: true });
       task.success(`Product "${deleteTarget.name}" berhasil dihapus.`);
     } catch (error) {
       task.fail(getSellerProductError(error));
@@ -218,6 +232,7 @@ export default function SellerProductsPage() {
                     selectionEnabled={selection.enabled}
                     selectedIds={selection.selectedIds}
                     onToggleRow={selection.toggleRow}
+                    showCategory={columnVisibility.visibleSet.has("category")}
                   />
                 </>
               ) : (

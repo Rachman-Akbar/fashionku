@@ -27,8 +27,63 @@ final class ProductCostingService
             ->select('pm.*', 'rm.name as material_name', 'rm.code as material_code', 'rm.unit', 'rm.stock as material_stock', 'rm.average_cost as current_unit_cost')
             ->orderBy('rm.name')
             ->get();
+        $variantCostings = [];
+        $variantRows = DB::table('product_variants as pv')
+            ->leftJoin('product_variant_materials as pvm', 'pvm.variant_id', '=', 'pv.id')
+            ->leftJoin('raw_materials as rm', function ($join): void {
+                $join->on('rm.id', '=', 'pvm.raw_material_id')
+                    ->whereNull('rm.deleted_at');
+            })
+            ->where('pv.product_id', $productId)
+            ->select([
+                'pv.id as variant_id',
+                'pv.name as variant_name',
+                'pv.sku as variant_sku',
+                'pv.hpp as variant_hpp',
+                'pvm.raw_material_id',
+                'pvm.quantity',
+                'pvm.unit_cost',
+                'pvm.total_cost',
+                'rm.name as material_name',
+                'rm.code as material_code',
+                'rm.unit',
+                'rm.stock as material_stock',
+                'rm.average_cost as current_unit_cost',
+            ])
+            ->orderBy('pv.id')
+            ->orderBy('rm.name')
+            ->get();
 
-        return ['costing' => $costing, 'materials' => $materials];
+        foreach ($variantRows as $row) {
+            $variantId = (int) $row->variant_id;
+            $variantCostings[$variantId] ??= [
+                'variant_id' => $variantId,
+                'variant_name' => $row->variant_name,
+                'variant_sku' => $row->variant_sku,
+                'hpp' => (float) $row->variant_hpp,
+                'materials' => [],
+            ];
+
+            if ($row->raw_material_id !== null) {
+                $variantCostings[$variantId]['materials'][] = [
+                    'raw_material_id' => (int) $row->raw_material_id,
+                    'quantity' => (float) $row->quantity,
+                    'unit_cost' => (float) $row->unit_cost,
+                    'total_cost' => (float) $row->total_cost,
+                    'material_name' => $row->material_name,
+                    'material_code' => $row->material_code,
+                    'unit' => $row->unit,
+                    'material_stock' => (float) ($row->material_stock ?? 0),
+                    'current_unit_cost' => (float) ($row->current_unit_cost ?? 0),
+                ];
+            }
+        }
+
+        return [
+            'costing' => $costing,
+            'materials' => $materials,
+            'variant_costings' => array_values($variantCostings),
+        ];
     }
 
     public function save(int $productId, array $data): array
@@ -50,10 +105,10 @@ final class ProductCostingService
                 ->where('product_id', $productId)
                 ->orderByDesc('is_default')
                 ->orderBy('id')
-                ->first(['price', 'price_sale']);
+                ->first(['price']);
             $oldSellingPrice = $existingCosting
                 ? (float) $existingCosting->selling_price
-                : (float) ($defaultVariant?->price_sale ?? $defaultVariant?->price ?? 0);
+                : (float) ($defaultVariant?->price ?? 0);
 
             DB::table('product_materials')->where('product_id', $productId)->delete();
             $materialCost = 0.0;
@@ -119,6 +174,7 @@ final class ProductCostingService
                     'selling_price' => $selling,
                 ]
             );
+            $this->refreshVariantHpps($productId);
 
             $changeAmount = $hpp - $oldHpp;
             $costingChanged = abs($materialCost - $oldMaterialCost) >= 0.0001
@@ -146,22 +202,116 @@ final class ProductCostingService
                 ]);
             }
 
-            if (($data['apply_to_variants'] ?? false) && $selling > 0) {
-                $variants = DB::table('product_variants')->where('product_id', $productId)->select('id', 'price_original')->get();
+            if ($data['apply_to_variants'] ?? false) {
+                $variantSellingPrices = [];
+                foreach ($data['variant_selling_prices'] ?? [] as $variantPrice) {
+                    $variantId = (int) $variantPrice['variant_id'];
+                    if (isset($variantSellingPrices[$variantId])) {
+                        throw new InvalidArgumentException('Harga saran untuk varian yang sama tidak boleh dikirim lebih dari satu kali.');
+                    }
+                    $variantSellingPrices[$variantId] = max(0, (float) $variantPrice['selling_price']);
+                }
+
+                $variants = DB::table('product_variants')
+                    ->where('product_id', $productId)
+                    ->select('id', 'hpp')
+                    ->get();
+                $matchedVariantIds = [];
 
                 foreach ($variants as $variant) {
-                    $discount = $variant->price_original !== null && (float) $variant->price_original > $selling;
-
-                    DB::table('product_variants')->where('id', $variant->id)->update([
-                        'price' => $selling,
-                        'price_original' => $discount ? $variant->price_original : null,
-                        'price_sale' => $discount ? $selling : null,
+                    $variantId = (int) $variant->id;
+                    $variantSelling = $variantSellingPrices[$variantId]
+                        ?? round((float) $variant->hpp * (1 + $margin / 100));
+                    $matchedVariantIds[$variantId] = true;
+                    if ($variantSelling <= 0) {
+                        continue;
+                    }
+                    DB::table('product_variants')->where('id', $variantId)->update([
+                        'price' => $variantSelling,
+                        'price_original' => null,
+                        'price_sale' => null,
                         'updated_at' => now(),
                     ]);
+                }
+
+                if (array_diff_key($variantSellingPrices, $matchedVariantIds) !== []) {
+                    throw new InvalidArgumentException('Harga saran dikirim untuk varian yang bukan bagian dari produk ini.');
                 }
             }
 
             return $this->get($productId);
+        });
+    }
+
+    public function saveVariantCostings(int $productId, array $variantCostings): array
+    {
+        return DB::transaction(function () use ($productId, $variantCostings): array {
+            $product = DB::table('products')->where('id', $productId)->lockForUpdate()->first();
+            if (! $product) {
+                throw new InvalidArgumentException('Produk tidak ditemukan.');
+            }
+
+            $savedVariantIds = [];
+
+            foreach ($variantCostings as $variantCosting) {
+                $variantId = (int) $variantCosting['variant_id'];
+                if (isset($savedVariantIds[$variantId])) {
+                    throw new InvalidArgumentException('Varian yang sama tidak boleh dikirim lebih dari satu kali.');
+                }
+                $savedVariantIds[$variantId] = true;
+
+                $variant = DB::table('product_variants')
+                    ->where('product_id', $productId)
+                    ->where('id', $variantId)
+                    ->lockForUpdate()
+                    ->first(['id']);
+                if (! $variant) {
+                    throw new InvalidArgumentException('Varian HPP tidak ditemukan pada produk ini.');
+                }
+
+                DB::table('product_variant_materials')->where('variant_id', $variantId)->delete();
+                $savedMaterialIds = [];
+
+                foreach ($variantCosting['materials'] ?? [] as $materialRow) {
+                    $rawMaterialId = (int) $materialRow['raw_material_id'];
+                    if (isset($savedMaterialIds[$rawMaterialId])) {
+                        throw new InvalidArgumentException('Bahan baku yang sama tidak boleh dipilih lebih dari satu kali pada satu varian.');
+                    }
+                    $savedMaterialIds[$rawMaterialId] = true;
+
+                    $material = RawMaterialModel::query()
+                        ->whereKey($rawMaterialId)
+                        ->where('is_active', true)
+                        ->lockForUpdate()
+                        ->first();
+                    if (! $material) {
+                        throw new InvalidArgumentException('Bahan baku varian tidak valid atau tidak aktif.');
+                    }
+
+                    $quantity = (float) $materialRow['quantity'];
+                    if ($quantity <= 0) {
+                        throw new InvalidArgumentException('Jumlah pemakaian bahan baku harus lebih besar dari nol.');
+                    }
+
+                    $unitCost = max(0, (float) $material->average_cost);
+                    $totalCost = $quantity * $unitCost;
+
+                    DB::table('product_variant_materials')->insert([
+                        'variant_id' => $variantId,
+                        'raw_material_id' => $rawMaterialId,
+                        'quantity' => $quantity,
+                        'unit_cost' => $unitCost,
+                        'total_cost' => $totalCost,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+
+            }
+
+            $this->refreshVariantHpps($productId);
+
+            return $this->get($productId)['variant_costings'];
         });
     }
 
@@ -172,70 +322,132 @@ final class ProductCostingService
             return 0;
         }
 
-        $productIds = DB::table('product_materials')->where('raw_material_id', $rawMaterialId)->pluck('product_id')->map(fn ($id) => (int) $id)->unique()->values();
+        $productIds = DB::table('product_materials')
+            ->where('raw_material_id', $rawMaterialId)
+            ->pluck('product_id')
+            ->merge(
+                DB::table('product_variant_materials as pvm')
+                    ->join('product_variants as pv', 'pv.id', '=', 'pvm.variant_id')
+                    ->where('pvm.raw_material_id', $rawMaterialId)
+                    ->pluck('pv.product_id')
+            )
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
         $updated = 0;
 
         foreach ($productIds as $productId) {
             DB::transaction(function () use ($material, $productId, $costHistoryId, $occurredAt, &$updated): void {
                 $costing = ProductCostingModel::query()->where('product_id', $productId)->lockForUpdate()->first();
-                if (! $costing) {
-                    return;
-                }
-
                 $recipe = DB::table('product_materials')->where('product_id', $productId)->where('raw_material_id', $material->id)->lockForUpdate()->first();
-                if (! $recipe) {
+                $variantRecipes = DB::table('product_variant_materials as pvm')
+                    ->join('product_variants as pv', 'pv.id', '=', 'pvm.variant_id')
+                    ->where('pv.product_id', $productId)
+                    ->where('pvm.raw_material_id', $material->id)
+                    ->select('pvm.*')
+                    ->lockForUpdate()
+                    ->get();
+
+                if (! $recipe && $variantRecipes->isEmpty()) {
                     return;
                 }
 
-                $oldMaterialCost = (float) $costing->material_cost;
-                $oldHpp = (float) $costing->hpp;
-                $oldSuggested = (float) $costing->suggested_price;
                 $newUnitCost = max(0, (float) $material->average_cost);
-                $newRecipeTotal = (float) $recipe->quantity * $newUnitCost;
+                $productCostChanged = false;
+                if ($recipe) {
+                    $oldMaterialCost = (float) ($costing?->material_cost ?? 0);
+                    $oldHpp = (float) ($costing?->hpp ?? 0);
+                    $oldSuggested = (float) ($costing?->suggested_price ?? 0);
+                    $newRecipeTotal = (float) $recipe->quantity * $newUnitCost;
 
-                DB::table('product_materials')->where('id', $recipe->id)->update([
-                    'unit_cost' => $newUnitCost,
-                    'total_cost' => $newRecipeTotal,
-                    'updated_at' => now(),
-                ]);
+                    DB::table('product_materials')->where('id', $recipe->id)->update([
+                        'unit_cost' => $newUnitCost,
+                        'total_cost' => $newRecipeTotal,
+                        'updated_at' => now(),
+                    ]);
 
-                $newMaterialCost = (float) DB::table('product_materials')->where('product_id', $productId)->sum('total_cost');
-                $yieldQuantity = max(0.0001, (float) ($costing->yield_quantity ?? 1));
-                $newHpp = ($newMaterialCost + (float) $costing->labor_cost + (float) $costing->overhead_cost + (float) $costing->other_cost) / $yieldQuantity;
-                $newSuggested = round($newHpp * (1 + (float) $costing->margin_percent / 100), 2);
+                    if ($costing) {
+                        $newMaterialCost = (float) DB::table('product_materials')->where('product_id', $productId)->sum('total_cost');
+                        $yieldQuantity = max(0.0001, (float) ($costing->yield_quantity ?? 1));
+                        $newHpp = ($newMaterialCost + (float) $costing->labor_cost + (float) $costing->overhead_cost + (float) $costing->other_cost) / $yieldQuantity;
+                        $newSuggested = round($newHpp * (1 + (float) $costing->margin_percent / 100), 2);
 
-                $costing->forceFill([
-                    'material_cost' => $newMaterialCost,
-                    'hpp' => $newHpp,
-                    'suggested_price' => $newSuggested,
-                ])->save();
+                        $costing->forceFill([
+                            'material_cost' => $newMaterialCost,
+                            'hpp' => $newHpp,
+                            'suggested_price' => $newSuggested,
+                        ])->save();
 
-                if (abs($newHpp - $oldHpp) < 0.0001 && abs($newMaterialCost - $oldMaterialCost) < 0.0001) {
-                    return;
+                        if (abs($newHpp - $oldHpp) >= 0.0001 || abs($newMaterialCost - $oldMaterialCost) >= 0.0001) {
+                            $changeAmount = $newHpp - $oldHpp;
+                            $changePercent = $oldHpp > 0 ? ($changeAmount / $oldHpp) * 100 : ($newHpp > 0 ? 100 : 0);
+
+                            ProductCostingImpactModel::query()->create([
+                                'product_id' => $productId,
+                                'raw_material_id' => $material->id,
+                                'raw_material_cost_history_id' => $costHistoryId,
+                                'old_material_cost' => $oldMaterialCost,
+                                'new_material_cost' => $newMaterialCost,
+                                'old_hpp' => $oldHpp,
+                                'new_hpp' => $newHpp,
+                                'hpp_change_amount' => $changeAmount,
+                                'hpp_change_percent' => $changePercent,
+                                'old_suggested_price' => $oldSuggested,
+                                'new_suggested_price' => $newSuggested,
+                                'trigger_type' => 'raw_material_cost_change',
+                                'occurred_at' => $occurredAt ?: now(),
+                            ]);
+                            $productCostChanged = true;
+                        }
+                    }
                 }
 
-                $changeAmount = $newHpp - $oldHpp;
-                $changePercent = $oldHpp > 0 ? ($changeAmount / $oldHpp) * 100 : ($newHpp > 0 ? 100 : 0);
+                foreach ($variantRecipes as $variantRecipe) {
+                    DB::table('product_variant_materials')->where('id', $variantRecipe->id)->update([
+                        'unit_cost' => $newUnitCost,
+                        'total_cost' => (float) $variantRecipe->quantity * $newUnitCost,
+                        'updated_at' => now(),
+                    ]);
+                }
 
-                ProductCostingImpactModel::query()->create([
-                    'product_id' => $productId,
-                    'raw_material_id' => $material->id,
-                    'raw_material_cost_history_id' => $costHistoryId,
-                    'old_material_cost' => $oldMaterialCost,
-                    'new_material_cost' => $newMaterialCost,
-                    'old_hpp' => $oldHpp,
-                    'new_hpp' => $newHpp,
-                    'hpp_change_amount' => $changeAmount,
-                    'hpp_change_percent' => $changePercent,
-                    'old_suggested_price' => $oldSuggested,
-                    'new_suggested_price' => $newSuggested,
-                    'trigger_type' => 'raw_material_cost_change',
-                    'occurred_at' => $occurredAt ?: now(),
-                ]);
-                $updated++;
+                $oldVariantHpps = DB::table('product_variants')
+                    ->where('product_id', $productId)
+                    ->pluck('hpp', 'id');
+                $this->refreshVariantHpps($productId);
+                $newVariantHpps = DB::table('product_variants')
+                    ->where('product_id', $productId)
+                    ->pluck('hpp', 'id');
+                $variantCostChanged = $newVariantHpps->contains(
+                    fn ($newHpp, $variantId): bool => abs((float) $newHpp - (float) ($oldVariantHpps[$variantId] ?? 0)) >= 0.0001
+                );
+
+                if ($productCostChanged || $variantCostChanged) {
+                    $updated++;
+                }
             });
         }
 
         return $updated;
+    }
+
+    private function refreshVariantHpps(int $productId): void
+    {
+        $costing = ProductCostingModel::query()->where('product_id', $productId)->first();
+        $yieldQuantity = max(0.0001, (float) ($costing?->yield_quantity ?? 1));
+        $baseHpp = $costing
+            ? ((float) $costing->material_cost + (float) $costing->labor_cost + (float) $costing->overhead_cost + (float) $costing->other_cost) / $yieldQuantity
+            : 0.0;
+
+        $variants = DB::table('product_variants')->where('product_id', $productId)->get(['id']);
+        foreach ($variants as $variant) {
+            $variantMaterialCost = (float) DB::table('product_variant_materials')
+                ->where('variant_id', $variant->id)
+                ->sum('total_cost');
+
+            DB::table('product_variants')->where('id', $variant->id)->update([
+                'hpp' => $baseHpp + $variantMaterialCost,
+                'updated_at' => now(),
+            ]);
+        }
     }
 }

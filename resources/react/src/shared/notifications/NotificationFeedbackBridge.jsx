@@ -57,6 +57,37 @@ export function NotificationFeedbackBridge({ briefMs = DEFAULT_BRIEF_MS }) {
   useEffect(() => registerFeedbackSink((payload) => {
     const current = centerRef.current;
     const key = `${payload.type}|${payload.title}|${payload.message}`.trim().toLowerCase();
+
+    // Notifikasi gagal bersifat permanen: tetap ada di tab Info sampai pengguna
+    // menutupnya atau menekan “Kosongkan”, tidak ikut dibersihkan timer singkat.
+    if (payload.type === "error") {
+      const existingError = current.items.find((item) => item.status === "failed" && item.briefKey === key);
+
+      if (existingError) {
+        clearTimer(existingError.id);
+        current.update(existingError.id, {
+          count: (existingError.count || 1) + 1,
+          createdAt: new Date().toISOString(),
+        });
+      } else {
+        current.push({
+          type: "error",
+          title: payload.title,
+          message: payload.message,
+          status: "failed",
+          brief: false,
+          briefKey: key,
+          count: 1,
+          expiresAt: null,
+          briefTotal: 0,
+        });
+      }
+
+      current.openPanel("info");
+      scheduleClose();
+      return true;
+    }
+
     const existing = current.items.find((item) => item.brief && item.briefKey === key);
 
     const id = existing

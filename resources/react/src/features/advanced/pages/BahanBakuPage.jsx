@@ -278,7 +278,7 @@ export default function BahanBakuPage() {
       await deleteMaterial.mutateAsync(materialDelete.id);
       setMaterialDelete(null);
       setMaterialSelected(new Set());
-      if (editor.entity && String(editor.entity.id) === String(materialDelete.id)) editor.close();
+      if (editor.entity && String(editor.entity.id) === String(materialDelete.id)) editor.close({ force: true });
       toastSuccess("Hapus Bahan Baku", `Bahan baku ${materialDelete.name || materialDelete.code} berhasil dihapus.`);
       materials.refetch();
     } catch (error) {

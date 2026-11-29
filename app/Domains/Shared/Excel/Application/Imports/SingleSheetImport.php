@@ -16,8 +16,8 @@ use Maatwebsite\Excel\Validators\Failure;
  * Membungkus satu BaseImport agar hanya sheet pertama yang diproses.
  *
  * Tanpa ini Laravel Excel memproses SEMUA sheet pada file, termasuk
- * "contoh import" dan "penjelasan kolom" dari template, sehingga import
- * yang seharusnya sukses melaporkan puluhan error validasi palsu.
+ * "penjelasan kolom" dan sheet contoh terpisah, sehingga import yang
+ * seharusnya sukses dapat melaporkan error validasi palsu.
  *
  * Validasi & onFailure diteruskan ke import aslinya supaya hitungan
  * sukses/gagal tetap satu sumber.

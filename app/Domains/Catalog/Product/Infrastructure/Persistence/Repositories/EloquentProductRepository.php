@@ -433,13 +433,6 @@ final class EloquentProductRepository implements ProductRepositoryInterface
 
     private function applyOptionalFilters(Builder $query, array $filters): void
     {
-        if (filter_var($filters['has_discount'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
-            $query->whereHas('variants', function (Builder $variantQuery): void {
-                $variantQuery->whereNotNull('price_original')
-                    ->whereColumn('price_original', '>', 'price');
-            });
-        }
-
         $name = trim((string) ($filters['name'] ?? ''));
 
         if ($name !== '') {
@@ -479,6 +472,7 @@ final class EloquentProductRepository implements ProductRepositoryInterface
             $query->where(function (Builder $query) use ($search): void {
                 $query
                     ->where('products.name', 'like', '%'.$search.'%')
+                    ->orWhere('products.code', 'like', '%'.$search.'%')
                     ->orWhere('products.slug', 'like', '%'.$search.'%')
                     ->orWhere('products.description', 'like', '%'.$search.'%')
                     ->orWhere('products.brand', 'like', '%'.$search.'%')

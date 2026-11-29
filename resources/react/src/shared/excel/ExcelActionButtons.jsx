@@ -6,6 +6,7 @@ import { useExcelWorkspace } from "./useExcelWorkspace";
 import { ConfirmDialog } from "@/shared/components/crud/ConfirmDialog";
 import { toastError, toastSuccess } from "@/shared/utils/userFeedback";
 import { cn } from "@/shared/utils/utils";
+import { apiClient, getApiMessage } from "@/core/utils/apiClient";
 
 const MENU_WIDTH = 224;
 const MENU_MARGIN = 8;
@@ -53,7 +54,14 @@ export function ExcelActionButtons({
 
   const handleDelete = async () => {
     const targetRows = selection.selectedRows.length > 0 ? selection.selectedRows : rows;
-    const targetIds = targetRows.map((row) => Number(getRowId ? getRowId(row) : row?.id)).filter(Boolean);
+    // Jangan pakai Number(): id pengguna adalah UUID sehingga Number(uuid)
+    // menjadi NaN dan seluruh target terbuang.
+    const targetIds = targetRows
+      .map((row) => {
+        const value = getRowId ? getRowId(row) : row?.id;
+        return value === null || value === undefined ? "" : String(value).trim();
+      })
+      .filter(Boolean);
 
     if (!targetIds.length) {
       toastError(label, "Tidak ada data untuk dihapus.");
@@ -66,21 +74,21 @@ export function ExcelActionButtons({
       ids: targetIds,
       onConfirm: async () => {
         try {
-          const response = await fetch(`/api/v1/excel/${module}/bulk-delete`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ids: targetIds }),
-          });
-          const data = await response.json();
+          // Wajib lewat apiClient: endpoint berada di middleware auth:sanctum
+          // dan sesi hanya dikirim sebagai Bearer token. fetch() polos tidak
+          // membawa token sehingga permintaan selalu ditolak 401.
+          const response = await apiClient.post(`/api/v1/excel/${module}/bulk-delete`, { ids: targetIds });
+          const data = response.data || {};
           if (data.success) {
-            toastSuccess(label, `${data.data.deleted_count} data berhasil dihapus.`);
+            toastSuccess(label, `${data.data?.deleted_count ?? targetIds.length} data berhasil dihapus.`);
             onRefresh?.();
+            onCompleted?.();
             selection.clear();
           } else {
             toastError(label, data.message || "Gagal menghapus data.");
           }
         } catch (error) {
-          toastError(label, "Terjadi kesalahan saat menghapus data.");
+          toastError(label, getApiMessage(error, "Terjadi kesalahan saat menghapus data."));
         }
       },
     });

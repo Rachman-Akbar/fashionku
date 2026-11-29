@@ -66,6 +66,7 @@ export function normalizeSellerProduct(row = {}) {
 
   return {
     id: Number(row.id || 0),
+    code: row.code || row.product_code || "",
     storeId: Number(row.store_id || row.storeId || row.store?.id || 0),
     name: row.name || "",
     slug: row.slug || "",

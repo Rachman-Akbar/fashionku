@@ -7,18 +7,22 @@ namespace Tests\Feature\Catalog;
 use App\Domains\Catalog\Product\Application\Excel\ProductImport;
 use App\Domains\Catalog\Product\Application\Excel\ProductTemplateExport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
-use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Tests\Support\InteractsAsUser;
 use Tests\TestCase;
 
 class ProductImportRecipeTest extends TestCase
 {
+    use InteractsAsUser;
     use RefreshDatabase;
 
     public function test_product_rows_import_multiple_materials_from_semicolon_separated_cells(): void
@@ -30,7 +34,6 @@ class ProductImportRecipeTest extends TestCase
         $import = new ProductImport;
         $import->importProductRows(collect([
             new Collection([
-                'kode_produk' => 'PRD-1',
                 'nama_produk' => 'Produk Resep Sebaris',
                 'kategori' => 'Pakaian',
                 'kode_sku_varian' => 'SKU-1',
@@ -58,6 +61,7 @@ class ProductImportRecipeTest extends TestCase
             'unit_cost' => 200,
             'total_cost' => 10,
         ]);
+        $this->assertDatabaseCount('product_materials', 0);
         $this->assertDatabaseHas('product_variants', ['id' => $variantId, 'hpp' => 35]);
     }
 
@@ -69,7 +73,6 @@ class ProductImportRecipeTest extends TestCase
 
         $import = new ProductImport;
         $baseRow = [
-            'kode_produk' => 'PRD-ROWS',
             'nama_produk' => 'Produk Resep Multi Baris',
             'kategori' => 'Pakaian',
             'kode_sku_varian' => 'SKU-ROWS',
@@ -105,7 +108,6 @@ class ProductImportRecipeTest extends TestCase
 
         $import = new ProductImport;
         $baseRow = [
-            'kode_produk' => 'PRD-COSTING',
             'nama_produk' => 'Produk Dengan HPP',
             'kategori' => 'Pakaian',
         ];
@@ -114,7 +116,6 @@ class ProductImportRecipeTest extends TestCase
                 ...$baseRow,
                 'kode_sku_varian' => 'SKU-COSTING-1',
                 'harga' => 60,
-                'harga_normal' => 60,
                 'biaya_tenaga_kerja' => 20,
                 'biaya_overhead' => 10,
                 'biaya_lain' => 5,
@@ -130,13 +131,12 @@ class ProductImportRecipeTest extends TestCase
                 ...$baseRow,
                 'kode_sku_varian' => 'SKU-COSTING-2',
                 'harga' => 70,
-                'harga_normal' => 70,
                 'kode_bahan' => 'RM-1',
                 'qty_pakai' => 0.22,
             ]),
         ]));
 
-        $productId = (int) DB::table('products')->where('code', 'PRD-COSTING')->value('id');
+        $productId = (int) DB::table('products')->where('name', 'Produk Dengan HPP')->value('id');
         $firstVariantId = (int) DB::table('product_variants')->where('sku', 'SKU-COSTING-1')->value('id');
         $secondVariantId = (int) DB::table('product_variants')->where('sku', 'SKU-COSTING-2')->value('id');
 
@@ -173,8 +173,8 @@ class ProductImportRecipeTest extends TestCase
             'raw_material_id' => DB::table('raw_materials')->where('code', 'RM-1')->value('id'),
             'quantity' => 0.22,
         ]);
-        $this->assertDatabaseHas('product_variants', ['id' => $firstVariantId, 'price' => 52.5, 'price_sale' => 52.5]);
-        $this->assertDatabaseHas('product_variants', ['id' => $secondVariantId, 'price' => 52.5, 'price_sale' => 52.5]);
+        $this->assertDatabaseHas('product_variants', ['id' => $firstVariantId, 'hpp' => 235, 'price' => 353]);
+        $this->assertDatabaseHas('product_variants', ['id' => $secondVariantId, 'hpp' => 57, 'price' => 86]);
     }
 
     public function test_product_row_with_unpaired_inline_recipe_is_reported_without_importing_materials(): void
@@ -186,7 +186,6 @@ class ProductImportRecipeTest extends TestCase
         $import = new ProductImport;
         $import->importProductRows(collect([
             new Collection([
-                'kode_produk' => 'PRD-2',
                 'nama_produk' => 'Produk Resep Tidak Cocok',
                 'kategori' => 'Pakaian',
                 'kode_sku_varian' => 'SKU-2',
@@ -198,7 +197,7 @@ class ProductImportRecipeTest extends TestCase
 
         $this->assertSame(1, $import->getFailedCount());
         $this->assertStringContainsString('dipisahkan dengan titik koma', $import->getErrors()[0]['error']);
-        $this->assertDatabaseHas('products', ['code' => 'PRD-2']);
+        $this->assertDatabaseHas('products', ['name' => 'Produk Resep Tidak Cocok']);
         $this->assertDatabaseCount('product_variant_materials', 0);
     }
 
@@ -211,7 +210,6 @@ class ProductImportRecipeTest extends TestCase
         $initialImport = new ProductImport;
         $initialImport->importProductRows(collect([
             new Collection([
-                'kode_produk' => 'PRD-3',
                 'nama_produk' => 'Produk Lewati Duplikat',
                 'kategori' => 'Pakaian',
                 'kode_sku_varian' => 'SKU-3',
@@ -225,7 +223,6 @@ class ProductImportRecipeTest extends TestCase
         $skipImport->importMode = 'skip';
         $skipImport->importProductRows(collect([
             new Collection([
-                'kode_produk' => 'PRD-3',
                 'nama_produk' => 'Produk Lewati Duplikat',
                 'kategori' => 'Pakaian',
                 'kode_sku_varian' => 'SKU-3',
@@ -250,7 +247,6 @@ class ProductImportRecipeTest extends TestCase
         $this->createCategory();
         $import = new ProductImport;
         $row = [
-            'kode_produk' => 'PRD-FULL',
             'nama_produk' => 'Produk Lengkap',
             'kategori' => 'Pakaian',
             'kode_sku_varian' => 'SKU-FULL',
@@ -272,7 +268,7 @@ class ProductImportRecipeTest extends TestCase
 
         $import->importProductRows(collect([new Collection($row)]));
 
-        $productId = (int) DB::table('products')->where('code', 'PRD-FULL')->value('id');
+        $productId = (int) DB::table('products')->where('name', 'Produk Lengkap')->value('id');
         $variantId = (int) DB::table('product_variants')->where('sku', 'SKU-FULL')->value('id');
 
         $this->assertSame(0, $import->getFailedCount());
@@ -286,8 +282,8 @@ class ProductImportRecipeTest extends TestCase
             'id' => $variantId,
             'name' => 'Medium - Biru',
             'price' => 175000,
-            'price_original' => 200000,
-            'price_sale' => 150000,
+            'price_original' => null,
+            'price_sale' => null,
             'stock' => 7,
             'po_stock' => 2,
             'min_stock' => 3,
@@ -306,7 +302,6 @@ class ProductImportRecipeTest extends TestCase
         $update = new ProductImport;
         $update->importProductRows(collect([
             new Collection([
-                'kode_produk' => 'PRD-FULL',
                 'nama_produk' => 'Produk Lengkap',
                 'kategori' => 'Pakaian',
                 'kode_sku_varian' => 'SKU-FULL',
@@ -346,14 +341,17 @@ class ProductImportRecipeTest extends TestCase
             imagedestroy($galleryImage);
 
             $data = array_fill_keys(ProductTemplateExport::PRODUCT_HEADINGS, '');
-            $data['kode_produk'] = 'PRD-IMAGE';
             $data['nama_produk'] = 'Produk Gambar';
             $data['kategori'] = 'Pakaian';
             $data['kode_sku_varian'] = 'SKU-IMAGE';
             $galleryData = [...$data, 'kode_sku_varian' => 'SKU-IMAGE-2'];
             $spreadsheet = new Spreadsheet;
-            $sheet = $spreadsheet->getActiveSheet();
-            $sheet->setTitle('template_produk');
+            $legacySheet = $spreadsheet->getActiveSheet();
+            $legacySheet->setTitle('template_produk_umum');
+            $legacySheet->fromArray([ProductTemplateExport::PRODUCT_UMUM_HEADINGS], null, 'A1');
+
+            $sheet = $spreadsheet->createSheet();
+            $sheet->setTitle('template_impor');
             $sheet->fromArray([
                 ProductTemplateExport::PRODUCT_HEADINGS,
                 array_values($data),
@@ -373,15 +371,17 @@ class ProductImportRecipeTest extends TestCase
             (new Xlsx($spreadsheet))->save($workbookPath);
 
             $loadedSpreadsheet = IOFactory::load($workbookPath);
-            $this->assertCount(2, $loadedSpreadsheet->getSheetByName('template_produk')->getDrawingCollection());
+            $this->assertCount(0, $loadedSpreadsheet->getSheetByName('template_produk_umum')->getDrawingCollection());
+            $this->assertCount(2, $loadedSpreadsheet->getSheetByName('template_impor')->getDrawingCollection());
 
             $import = new ProductImport;
+            $import->selectImportSheets(['template_produk_umum', 'template_impor']);
             Excel::import($import, $workbookPath);
 
             $this->assertArrayHasKey('B2', $import->drawingsByCoordinate);
             $this->assertArrayHasKey('B3', $import->drawingsByCoordinate);
             $this->assertSame(0, $import->getFailedCount(), json_encode($import->getErrors()));
-            $product = DB::table('products')->where('code', 'PRD-IMAGE')->first();
+            $product = DB::table('products')->where('name', 'Produk Gambar')->first();
             $images = DB::table('product_images')->where('product_id', $product->id)->get();
             $primaryImage = $images->firstWhere('is_primary', true);
 
@@ -398,11 +398,208 @@ class ProductImportRecipeTest extends TestCase
         }
     }
 
+    public function test_product_image_anchored_next_to_the_image_cell_is_still_imported(): void
+    {
+        $this->createCategory();
+        Storage::fake('public');
+
+        $temporaryImage = tempnam(sys_get_temp_dir(), 'product-offset-image-');
+        $temporaryWorkbook = tempnam(sys_get_temp_dir(), 'product-offset-workbook-');
+        $imagePath = $temporaryImage.'.png';
+        $workbookPath = $temporaryWorkbook.'.xlsx';
+        rename($temporaryImage, $imagePath);
+        rename($temporaryWorkbook, $workbookPath);
+
+        try {
+            $image = imagecreatetruecolor(2, 2);
+            imagefill($image, 0, 0, imagecolorallocate($image, 0, 0, 255));
+            imagepng($image, $imagePath);
+            imagedestroy($image);
+
+            $row = array_fill_keys(ProductTemplateExport::PRODUCT_HEADINGS, '');
+            $row['nama_produk'] = 'Produk Gambar Geser';
+            $row['kategori'] = 'Pakaian';
+            $row['kode_sku_varian'] = 'SKU-IMG-GESER';
+
+            $spreadsheet = new Spreadsheet;
+            $sheet = $spreadsheet->getActiveSheet();
+            $sheet->setTitle('template_impor');
+            $sheet->fromArray([
+                ProductTemplateExport::PRODUCT_HEADINGS,
+                array_values($row),
+            ], null, 'A1');
+
+            // Gambar ditempel bergeser ke kolom C, bukan tepat di kolom gambar (B).
+            $drawing = new Drawing;
+            $drawing->setName('Gambar Geser');
+            $drawing->setPath($imagePath);
+            $drawing->setCoordinates('C2');
+            $drawing->setWorksheet($sheet);
+            (new Xlsx($spreadsheet))->save($workbookPath);
+
+            $import = new ProductImport;
+            $import->selectImportSheets(['template_impor']);
+            $import->setWorkbookPath($workbookPath);
+            Excel::import($import, $workbookPath);
+
+            $this->assertSame(0, $import->getFailedCount(), json_encode($import->getErrors()));
+            $product = DB::table('products')->where('name', 'Produk Gambar Geser')->first();
+            $this->assertNotNull($product?->thumbnail);
+            Storage::disk('public')->assertExists($product->thumbnail);
+        } finally {
+            @unlink($imagePath);
+            @unlink($workbookPath);
+        }
+    }
+
+    public function test_product_image_import_works_through_excel_upload_endpoint(): void
+    {
+        $this->actingAsSeller();
+        $this->createCategory();
+        Storage::fake('public');
+
+        $temporaryImage = tempnam(sys_get_temp_dir(), 'product-upload-image-');
+        $temporaryWorkbook = tempnam(sys_get_temp_dir(), 'product-upload-workbook-');
+        $imagePath = $temporaryImage.'.png';
+        $workbookPath = $temporaryWorkbook.'.xlsx';
+        rename($temporaryImage, $imagePath);
+        rename($temporaryWorkbook, $workbookPath);
+
+        try {
+            $image = imagecreatetruecolor(2, 2);
+            imagefill($image, 0, 0, imagecolorallocate($image, 255, 255, 255));
+            imagepng($image, $imagePath);
+            imagedestroy($image);
+
+            $row = array_fill_keys(ProductTemplateExport::PRODUCT_HEADINGS, '');
+            $row['nama_produk'] = 'Produk Gambar Upload';
+            $row['kategori'] = 'Pakaian';
+            $row['kode_sku_varian'] = 'SKU-IMAGE-UPLOAD';
+
+            $spreadsheet = new Spreadsheet;
+            $sheet = $spreadsheet->getActiveSheet();
+            $sheet->setTitle('template_impor');
+            $sheet->fromArray([
+                ProductTemplateExport::PRODUCT_HEADINGS,
+                array_values($row),
+            ], null, 'A1');
+
+            $drawing = new Drawing;
+            $drawing->setName('Gambar Produk Upload');
+            $drawing->setPath($imagePath);
+            $drawing->setCoordinates('B2');
+            $drawing->setWorksheet($sheet);
+            (new Xlsx($spreadsheet))->save($workbookPath);
+
+            $response = $this->postJson('/api/v1/excel/product/import', [
+                'file' => new UploadedFile($workbookPath, 'product-image.xlsx', null, null, true),
+                'import_mode' => 'create',
+            ]);
+
+            $response->assertOk();
+            $this->assertSame(1, $response->json('data.success_count'), json_encode($response->json('data.errors')));
+            $this->assertSame(0, $response->json('data.error_count'));
+
+            $product = DB::table('products')->where('name', 'Produk Gambar Upload')->first();
+            $this->assertNotNull($product?->thumbnail);
+            Storage::disk('public')->assertExists($product->thumbnail);
+            $this->assertDatabaseHas('product_images', [
+                'product_id' => $product->id,
+                'url' => $product->thumbnail,
+                'is_primary' => true,
+            ]);
+        } finally {
+            @unlink($imagePath);
+            @unlink($workbookPath);
+        }
+    }
+
+    public function test_product_image_place_in_cell_import_works_through_excel_upload_endpoint(): void
+    {
+        $this->actingAsSeller();
+        $this->createCategory();
+        Storage::fake('public');
+
+        $temporaryImage = tempnam(sys_get_temp_dir(), 'product-cell-image-');
+        $temporaryWorkbook = tempnam(sys_get_temp_dir(), 'product-cell-workbook-');
+        $imagePath = $temporaryImage.'.png';
+        $workbookPath = $temporaryWorkbook.'.xlsx';
+        rename($temporaryImage, $imagePath);
+        rename($temporaryWorkbook, $workbookPath);
+
+        try {
+            $image = imagecreatetruecolor(2, 2);
+            imagefill($image, 0, 0, imagecolorallocate($image, 255, 255, 255));
+            imagepng($image, $imagePath);
+            imagedestroy($image);
+
+            $row = array_fill_keys(ProductTemplateExport::PRODUCT_HEADINGS, '');
+            $row['nama_produk'] = 'Produk Gambar Dalam Sel';
+            $row['kategori'] = 'Pakaian';
+            $row['kode_sku_varian'] = 'SKU-CELL-IMAGE';
+
+            $spreadsheet = new Spreadsheet;
+            $sheet = $spreadsheet->getActiveSheet();
+            $sheet->setTitle('template_impor');
+            $sheet->fromArray([
+                ProductTemplateExport::PRODUCT_HEADINGS,
+                array_values($row),
+            ], null, 'A1');
+            $sheet->setCellValue('B2', '=_xlfn.DISPIMG("ID_CELL_IMAGE",1)');
+            (new Xlsx($spreadsheet))->save($workbookPath);
+
+            $zip = new \ZipArchive;
+            $this->assertSame(true, $zip->open($workbookPath));
+            $cellImages = <<<'XML'
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <etc:cellImages xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:etc="http://www.wps.cn/officeDocument/2017/etCustomData">
+                    <etc:cellImage><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="1" name="ID_CELL_IMAGE"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/></xdr:blipFill></xdr:pic></etc:cellImage>
+                </etc:cellImages>
+                XML;
+            $imageRelationships = <<<'XML'
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>
+                XML;
+            $workbookRelationships = $zip->getFromName('xl/_rels/workbook.xml.rels');
+            $this->assertIsString($workbookRelationships);
+            $workbookRelationships = str_replace(
+                '</Relationships>',
+                '<Relationship Id="rIdCellImages" Type="http://www.wps.cn/officeDocument/2020/cellImage" Target="cellimages.xml"/></Relationships>',
+                $workbookRelationships,
+            );
+            $this->assertTrue($zip->addFromString('xl/cellimages.xml', $cellImages));
+            $this->assertTrue($zip->addFromString('xl/_rels/cellimages.xml.rels', $imageRelationships));
+            $this->assertTrue($zip->addFromString('xl/media/image1.png', file_get_contents($imagePath)));
+            $this->assertTrue($zip->addFromString('xl/_rels/workbook.xml.rels', $workbookRelationships));
+            $zip->close();
+
+            $response = $this->postJson('/api/v1/excel/product/import', [
+                'file' => new UploadedFile($workbookPath, 'product-cell-image.xlsx', null, null, true),
+                'import_mode' => 'create',
+            ]);
+
+            $response->assertOk();
+            $this->assertSame(1, $response->json('data.success_count'), json_encode($response->json('data.errors')));
+            $this->assertSame(0, $response->json('data.error_count'));
+
+            $product = DB::table('products')->where('name', 'Produk Gambar Dalam Sel')->first();
+            $this->assertNotNull($product?->thumbnail);
+            Storage::disk('public')->assertExists($product->thumbnail);
+            $this->assertDatabaseHas('product_images', [
+                'product_id' => $product->id,
+                'url' => $product->thumbnail,
+                'is_primary' => true,
+            ]);
+        } finally {
+            @unlink($imagePath);
+            @unlink($workbookPath);
+        }
+    }
+
     public function test_create_and_update_modes_enforce_product_and_variant_matching(): void
     {
         $this->createCategory();
         $baseRow = [
-            'kode_produk' => 'PRD-MODES',
             'nama_produk' => 'Produk Mode Import',
             'kategori' => 'Pakaian',
             'harga' => 1000,
@@ -434,7 +631,7 @@ class ProductImportRecipeTest extends TestCase
             new Collection([...$baseRow, 'kode_sku_varian' => 'SKU-UNKNOWN']),
         ]));
 
-        $this->assertSame(1, $invalidUpdate->getFailedCount());
+        $this->assertSame(3, $invalidUpdate->getFailedCount());
         $this->assertDatabaseMissing('product_variants', ['sku' => 'SKU-UNKNOWN']);
     }
 
@@ -460,5 +657,95 @@ class ProductImportRecipeTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+    }
+
+    public function test_product_image_cell_accepts_storage_path_and_remote_url(): void
+    {
+        $this->createCategory();
+        Storage::fake('public');
+
+        $storedPng = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AF/9k1wAAAAAElFTkSuQmCC');
+        $remotePng = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+        Storage::disk('public')->put('products/lama.png', $storedPng);
+        Http::fake([
+            'images.example.com/*' => Http::response($remotePng, 200, ['Content-Type' => 'image/png']),
+        ]);
+
+        $import = new ProductImport;
+        $import->importProductRows(collect([
+            new Collection([
+                'nama_produk' => 'Produk Gambar URL',
+                'kategori' => 'Pakaian',
+                'kode_sku_varian' => 'SKU-IMG-URL',
+                'harga' => 1000,
+                'gambar' => 'https://images.example.com/foto.png',
+            ]),
+            new Collection([
+                'nama_produk' => 'Produk Gambar URL',
+                'kategori' => 'Pakaian',
+                'kode_sku_varian' => 'SKU-IMG-PATH',
+                'harga' => 1000,
+                'gambar' => 'products/lama.png',
+            ]),
+        ]));
+
+        $this->assertSame(0, $import->getFailedCount(), json_encode($import->getErrors()));
+        $this->assertSame([], $import->getWarnings());
+
+        $productId = (int) DB::table('products')->where('name', 'Produk Gambar URL')->value('id');
+        $images = DB::table('product_images')->where('product_id', $productId)->get();
+        $this->assertCount(2, $images);
+        foreach ($images as $image) {
+            Storage::disk('public')->assertExists($image->url);
+        }
+        $this->assertSame(1, $images->where('is_primary', true)->count());
+    }
+
+    public function test_product_image_cell_with_unreachable_url_keeps_row_and_reports_warning(): void
+    {
+        $this->createCategory();
+        Storage::fake('public');
+        Http::fake(['images.example.com/*' => Http::response('', 404)]);
+
+        $import = new ProductImport;
+        $import->importProductRows(collect([
+            new Collection([
+                'nama_produk' => 'Produk Gambar Gagal',
+                'kategori' => 'Pakaian',
+                'kode_sku_varian' => 'SKU-IMG-GAGAL',
+                'harga' => 1000,
+                'gambar' => 'https://images.example.com/hilang.png',
+            ]),
+        ]));
+
+        $this->assertSame(0, $import->getFailedCount(), json_encode($import->getErrors()));
+        $this->assertDatabaseHas('products', ['name' => 'Produk Gambar Gagal']);
+        $this->assertCount(1, $import->getWarnings());
+        $this->assertStringContainsString('Gambar tidak dapat diimpor', $import->getWarnings()[0]['message']);
+    }
+
+    public function test_variant_rows_are_grouped_into_one_product_by_product_name(): void
+    {
+        $this->createCategory();
+
+        $import = new ProductImport;
+        $import->importProductRows(collect([
+            new Collection(['nama_produk' => 'Kaos Grup', 'kategori' => 'Pakaian', 'kode_sku_varian' => 'GRUP-S', 'nama_varian' => 'Small', 'harga' => 1000]),
+            new Collection(['nama_produk' => 'Kaos Grup', 'kategori' => 'Pakaian', 'kode_sku_varian' => 'GRUP-M', 'nama_varian' => 'Medium', 'harga' => 1000]),
+        ]));
+
+        $this->assertSame(0, $import->getFailedCount(), json_encode($import->getErrors()));
+        $this->assertDatabaseCount('products', 1);
+        $this->assertDatabaseCount('product_variants', 2);
+
+        $update = new ProductImport;
+        $update->importProductRows(collect([
+            new Collection(['nama_produk' => 'Kaos Grup', 'kategori' => 'Pakaian', 'kode_sku_varian' => 'GRUP-L', 'nama_varian' => 'Large', 'harga' => 1250]),
+        ]));
+
+        $this->assertSame(0, $update->getFailedCount(), json_encode($update->getErrors()));
+        $this->assertDatabaseCount('products', 1);
+        $this->assertDatabaseCount('product_variants', 3);
+        $this->assertDatabaseHas('product_variants', ['sku' => 'GRUP-L', 'product_id' => DB::table('products')->where('name', 'Kaos Grup')->value('id')]);
     }
 }

@@ -68,7 +68,9 @@ describe("Bridge notifikasi panel", () => {
     await user.click(screen.getByRole("button", { name: "gagal" }));
     await user.click(screen.getByRole("button", { name: "sukses" }));
 
-    expect(screen.getByRole("button", { name: "Antrean (2)" })).toBeInTheDocument();
+    // Kegagalan disimpan di tab Info (tidak hilang sendiri), sukses tetap singkat.
+    expect(screen.getByRole("button", { name: "Antrean (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Info (1)" })).toBeInTheDocument();
     expect(screen.getByText("2x")).toBeInTheDocument();
   });
 

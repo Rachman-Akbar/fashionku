@@ -128,3 +128,60 @@ perbaikan di halaman stock
         a.  restock / stock opname maka diarahkan ke upsert data stok
         b.  ubah biaya bahan baku dan product maka diarahkan ke edit data bahan baku atau product
         c.  riwayat diarahkan ke halaman riwayat bahan baku atau product subtab stok. btw batas stok itu buat apa ya
+
+
+Atur agar melakukan import product dengan variant atau tidak atau dengan hpp atau tidk bisa dilkukan dalam 1x import. 
+
+Atur untuk contoh kasus pada Product cukup seperti ini
+    1.  Product umum 
+    2.  Product umum + stock
+    3.  Product umum + stock + hpp
+    4.  Product umum + stock + hpp + harga jual
+    5.  Product + variant
+    6.  Product + variant + stock
+    7.  Product + variant + stock + hpp
+    8.  Product + variant + stock + hpp + harga jual
+
+Category
+    1.  Perbaiki agar bisa melakukan import dan ekspor excel kategori
+    2.  Terapkan agar bisa import gambar saat melakukan pembuatan kategori
+    3.  Atur agar bisa menambahkan kategori anak dengan cara melakukan ketik,
+        atur agar search dropwown bisa menampilkan data yang sudah ada dan bisa menambahkan data baru jika tidak ada.
+    4.  Fitur plotting atur agar lebih smooth seperti memindahkan folder keluar conatiner, dll. Jadi tidak harus menekan icon untuk mengubah urutan beserta levelnya
+
+Penjualan
+    1.  Tambahkan mode view kanban board untuk memudahkan pengubahan status order
+    2.  Perbaiki agar bisa melakukan import dan ekspor excel penjualan
+    3.  Penjualan harus mempunyai data pelanggan
+
+Keuangan
+    1.  Perbaiki agar bisa melakukan import dan ekspor excel transaksi keuangan
+    2.  Terapkan agar bisa import gambar sebagai bukti transparansi
+            1. Keuangan umum (pemasukan, pengeluaran, surat hutang, surat piutang)
+            2. transkasi bayar (hutang, piutang)
+    
+Stok
+    1.  Perbaiki agar bisa melakukan import dan ekspor excel stok
+    2.  Terapkan agar bisa import gambar saat melakukan stock dan restock
+    3.  Atur agar bisa mengubah biaya bahan baku ataupun product saat melakukan stock opname
+
+Voucher
+    1.  Perbaiki agar bisa melakukan import dan ekspor excel voucher
+    2.  Terapkan agar bisa import gambar saat melakukan pembuatan voucher
+    3.  Terapkan persyaratan dan ketentuan voucher agar bisa diatur saat pembuatan voucher. Jika diskon product maka mengambil kode SKU product
+
+Promosi
+    1.  Perbaiki agar bisa melakukan import dan ekspor excel promosi
+    2.  Terapkan agar bisa import gambar saat melakukan pembuatan promosi
+    3.  Promosi bisa redirect ke halaman tertentu misal ke halaman product, halaman kategori, halaman voucher, halaman promosi, halaman marketing, halaman user, halaman pelanggan, halaman pesanan, halaman keuangan, halaman stok, dll. Atur agar url nya benar dan panduan cara mendapatkan urlnya
+
+Manajemen User dan Pelanggan (Karena saling berelasi)
+    1.  Perbaiki agar bisa melakukan import dan ekspor excel user dan pelanggan
+    2.  Terapkan agar bisa import gambar saat melakukan pembuatan user dan pelanggan
+    3.  Jika role selain buyer maka tidak perlu menjadi atau mengisi data pelanggan.
+
+Jadwal
+    1.  Perbaiki agar bisa melakukan import dan ekspor excel dan gambar kalender jadwal
+    2.  Terapkan agar bisa import gambar saat melakukan pembuatan jadwal
+    3.  Atur agar bisa mengatur jadwal untuk user tertentu misal untuk marketing, kurir, dll
+    4.  Perbaiki agar bisa mengatur jadwal diulag setiap periode waktu tertentu
