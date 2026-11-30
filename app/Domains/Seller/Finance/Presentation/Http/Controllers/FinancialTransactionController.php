@@ -6,6 +6,7 @@ namespace App\Domains\Seller\Finance\Presentation\Http\Controllers;
 
 use App\Domains\Seller\Finance\Application\Services\FinancialTransactionService;
 use App\Domains\Seller\Finance\Presentation\Http\Requests\FinancialTransactionRequest;
+use App\Domains\Seller\Finance\Presentation\Http\Resources\FinancialPaymentHistoryResource;
 use App\Domains\Seller\Finance\Presentation\Http\Resources\FinancialTransactionResource;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
@@ -65,6 +66,9 @@ final class FinancialTransactionController extends Controller
             'reference_number' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string'],
             'paid_at' => ['nullable', 'date'],
+            // Bukti pembayaran/cicilan: maksimal 5 gambar.
+            'proof_images' => ['nullable', 'array', 'max:5'],
+            'proof_images.*' => ['nullable', 'string', 'max:2048'],
         ]);
 
         try {
@@ -79,7 +83,12 @@ final class FinancialTransactionController extends Controller
     public function paymentHistory(int $id): JsonResponse
     {
         try {
-            return response()->json(['success' => true, 'data' => $this->service->paymentHistory($id)]);
+            $rows = $this->service->paymentHistory($id);
+
+            return response()->json([
+                'success' => true,
+                'data' => FinancialPaymentHistoryResource::collection($rows)->resolve(),
+            ]);
         } catch (InvalidArgumentException $exception) {
             return response()->json(['success' => false, 'message' => $exception->getMessage()], 404);
         }

@@ -51,6 +51,8 @@ const CodePatternSettingsPage = lazyWithRetry(() => import("@/features/advanced/
 const CustomersPage = lazyWithRetry(() => import("@/features/advanced/pages/CustomersPage"));
 const HelpPage = lazyWithRetry(() => import("@/features/advanced/pages/HelpPage"));
 const BuyerHelpPage = lazyWithRetry(() => import("@/features/profile/help/pages/BuyerHelpPage"));
+const GameMatchPage = lazyWithRetry(() => import("@/features/profile/game/pages/GameMatchPage"));
+const VouchersPage = lazyWithRetry(() => import("@/features/profile/vouchers/pages/VouchersPage"));
 const ReviewsPage = lazyWithRetry(() => import("@/features/advanced/pages/ReviewsPage"));
 const RealtimeChatPage = lazyWithRetry(() => import("@/features/advanced/pages/RealtimeChatPage"));
 
@@ -142,9 +144,11 @@ function renderAccountRoutes() {
         <Route path="/profile/addresses" element={<AddressesPage />} />
         <Route path="/profile/wishlist" element={<Navigate to="/cart?tab=wishlist" replace />} />
         <Route path="/profile/notifications" element={<NotificationsPage />} />
+        <Route path="/profile/vouchers" element={<VouchersPage />} />
         <Route path="/profile/payments" element={<PaymentsPage />} />
         <Route path="/profile/appearance" element={<AppearancePage />} />
         <Route path="/profile/help" element={<BuyerHelpPage />} />
+        <Route path="/profile/game" element={<GameMatchPage />} />
         <Route path="/chat" element={<RealtimeChatPage />} />
         <Route path="/chat/groups" element={<GroupChatPage />} />
       </Route>

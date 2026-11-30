@@ -12,6 +12,7 @@ export const ImageFilePicker = memo(function ImageFilePicker({
   maxSizeMb = 5,
   aspectClassName = "aspect-[3/1]",
   disabled = false,
+  variant = "default",
 }) {
   const inputRef = useRef(null);
   const localPreviewRef = useRef("");
@@ -78,6 +79,58 @@ export const ImageFilePicker = memo(function ImageFilePicker({
     clearLocalPreview();
     onChange?.("", null);
   };
+
+  // Varian avatar: pratinjau bulat kecil + tombol unggah/hapus inline, supaya
+  // foto profil tidak memakan satu blok besar di dalam form.
+  if (variant === "avatar") {
+    return (
+      <div className="flex items-center gap-2">
+        <input ref={inputRef} type="file" accept={accept} onChange={selectFile} className="hidden" />
+        <span className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-100 ring-1 ring-slate-200">
+          {previewUrl ? (
+            <img
+              src={previewUrl}
+              alt="Preview"
+              className="h-full w-full object-cover"
+              onError={() => {
+                if (!localPreview) {
+                  setError("Preview gambar tidak dapat dimuat. Pastikan storage Laravel sudah terhubung.");
+                }
+              }}
+            />
+          ) : (
+            <span className="material-symbols-outlined text-[22px] text-slate-400">person</span>
+          )}
+        </span>
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={disabled || uploading}
+              onClick={() => inputRef.current?.click()}
+              className="flex h-7 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              <span className="material-symbols-outlined text-[14px]">upload</span>
+              {uploading ? "Mengunggah..." : label}
+            </button>
+            {previewUrl ? (
+              <button
+                type="button"
+                onClick={removeImage}
+                disabled={disabled || uploading}
+                aria-label="Hapus gambar"
+                className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-red-600 hover:bg-red-50 disabled:opacity-60"
+              >
+                <span className="material-symbols-outlined text-[14px]">delete</span>
+              </button>
+            ) : null}
+          </div>
+          <p className="text-[10px] leading-tight text-slate-400">JPG, PNG, WEBP · maks {maxSizeMb} MB</p>
+        </div>
+        {error ? <p className="text-[10px] font-semibold text-red-600">{error}</p> : null}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-2">

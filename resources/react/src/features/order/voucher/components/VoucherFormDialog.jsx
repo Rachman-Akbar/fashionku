@@ -5,14 +5,14 @@ import { CrudDialog, FormActionDock, FormEditorFooter, FormEditorLayout } from "
 import { InlineActiveSwitch } from "@/shared/components/form/InlineActiveSwitch";
 import { FormField, inputClassName } from "@/shared/components/form/FormField";
 import { FormattedNumberInput } from "@/shared/components/form/FormattedNumberInput";
+import { ImageFilePicker } from "@/shared/components/form/ImageFilePicker";
 import { QuantityInput } from "@/shared/components/form/QuantityInput";
 import { SearchableSelect } from "@/shared/components/form/SearchableSelect";
 import { minimumNumber, required, validateFields } from "@/core/utils/formValidation";
 import { toDateTimeLocal } from "@/core/utils/dateTime";
 import { apiClient, unwrapCollection } from "@/core/utils/apiClient";
 import { getVoucherManagementError, useCreateVoucher, useUpdateVoucher } from "@/features/order/voucher/services/voucherManagementService";
-import { resolveMediaUrl } from "@/core/utils/mediaUrl";
-import { useObjectUrl } from "@/shared/hooks/useObjectUrl";
+import { formatPrice } from "@/shared/utils/utils";
 import { useFormDirty } from "@/shared/hooks/useFormDirty";
 import { toastError } from "@/shared/utils/userFeedback";
 
@@ -25,7 +25,58 @@ async function getProductOptions(portal, query = "") {
   const response = await apiClient.get(productOptionsPath(portal), {
     params: { per_page: 20, ...(search ? { q: search } : {}) },
   });
-  return unwrapCollection(response.data).map((row) => ({ id: Number(row.id), name: row.name || `Produk ${row.id}` }));
+  return unwrapCollection(response.data).map((row) => ({
+    id: Number(row.id),
+    name: row.name || `Produk ${row.id}`,
+    skuCodes: (Array.isArray(row.variants) ? row.variants : [])
+      .map((variant) => String(variant.sku || "").trim())
+      .filter(Boolean),
+  }));
+}
+
+/**
+ * Syarat & ketentuan otomatis dari pengaturan voucher. Untuk diskon produk,
+ * kode SKU produk terpilih ikut dicantumkan supaya pembeli tahu produk mana
+ * yang berlaku.
+ */
+function buildAutoTerms(values, options = []) {
+  const lines = [];
+  const isShipping = values.discountTarget === "shipping";
+  const isPercentage = values.discountType === "percentage";
+  const value = Number(values.discountValue || 0);
+
+  if (isShipping) {
+    lines.push(isPercentage
+      ? `Potongan ongkir ${value}%${Number(values.maxDiscount) > 0 ? ` (maks. ${formatPrice(Number(values.maxDiscount))})` : ""}.`
+      : `Potongan ongkir ${formatPrice(value)}.`);
+  } else {
+    lines.push(isPercentage
+      ? `Diskon ${value}% untuk harga produk${Number(values.maxDiscount) > 0 ? ` (maks. ${formatPrice(Number(values.maxDiscount))})` : ""}.`
+      : `Diskon ${formatPrice(value)} untuk harga produk.`);
+  }
+
+  if (Number(values.minSpend) > 0) lines.push(`Minimal belanja ${formatPrice(Number(values.minSpend))}.`);
+  if (Number(values.minItems) > 0) lines.push(`Minimal ${Number(values.minItems)} item dalam satu transaksi.`);
+  if (Number(values.minDistinctProducts) > 0) lines.push(`Minimal ${Number(values.minDistinctProducts)} produk berbeda.`);
+  if (Number(values.minSameProductQty) > 0) lines.push(`Minimal ${Number(values.minSameProductQty)} pcs untuk produk yang sama.`);
+
+  if (!isShipping) {
+    const selected = (Array.isArray(values.productIds) ? values.productIds : [])
+      .map((id) => options.find((option) => option.id === Number(id)))
+      .filter(Boolean);
+    const skuCodes = selected.flatMap((option) => option.skuCodes || []);
+
+    if (skuCodes.length) {
+      lines.push(`Hanya berlaku untuk produk dengan SKU: ${skuCodes.join(", ")}.`);
+    } else {
+      lines.push("Berlaku untuk semua produk.");
+    }
+  }
+
+  if (Number(values.usageLimit) > 0) lines.push(`Kuota ${Number(values.usageLimit)} pemakaian.`);
+  if (Number(values.usageLimitPerUser) > 0) lines.push(`Maksimal ${Number(values.usageLimitPerUser)} pemakaian per akun.`);
+
+  return lines.join("\n");
 }
 
 function ProductMultiSelect({ value, onChange, options, labels, loading, search, onSearch }) {
@@ -208,7 +259,6 @@ function initialValues(entity) {
   return {
     code: entity?.code || "",
     name: entity?.name || "",
-    imageFile: null,
     imageUrl: entity?.imageUrl || "",
     discountTarget: entity?.discountTarget || "product",
     discountType: entity?.discountType || "fixed",
@@ -236,8 +286,6 @@ export function VoucherFormDialog({ open, entity, portal, onClose, onSaved, onDe
   const createMutation = useCreateVoucher(portal);
   const updateMutation = useUpdateVoucher(portal);
   const mutation = entity ? updateMutation : createMutation;
-  const selectedImageUrl = useObjectUrl(values.imageFile);
-  const previewImageUrl = selectedImageUrl || resolveMediaUrl(values.imageUrl);
   const [productSearch, setProductSearch] = useState("");
   const [debouncedProductSearch, setDebouncedProductSearch] = useState("");
   const [productLabels, setProductLabels] = useState({});
@@ -365,8 +413,27 @@ export function VoucherFormDialog({ open, entity, portal, onClose, onSaved, onDe
           <FormField label="Min. pcs produk yang sama" hint="Wajib membeli minimal N pcs dari satu produk yang sama (mis. 3 = 3 pcs produk yang sama). Kosongkan jika tanpa syarat.">
             <QuantityInput min="0" value={values.minSameProductQty} onChange={(value) => setField("minSameProductQty", value)} className={inputClassName} ariaLabel="Minimal pcs produk yang sama" />
           </FormField>
-          <FormField label="Syarat & ketentuan" hint="Ketentuan tambahan yang ditampilkan ke pembeli.">
-            <textarea value={values.terms} onChange={(event) => setField("terms", event.target.value)} rows={2} className={inputClassName} />
+          <FormField
+            label="Syarat & ketentuan"
+            className="md:col-span-2"
+            hint="Bisa diisi manual atau disusun otomatis. Diskon produk akan mencantumkan kode SKU produk yang dipilih."
+          >
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setField("terms", buildAutoTerms(values, productsQuery.data || []))}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-600 transition hover:border-emerald-400 hover:text-emerald-700"
+              >
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">auto_awesome</span>
+                Susun otomatis
+              </button>
+              <span className="text-xs text-slate-400">
+                {(values.productIds || []).length && values.discountTarget === "product"
+                  ? `${(productsQuery.data || []).filter((option) => values.productIds.includes(option.id)).flatMap((option) => option.skuCodes || []).length} SKU produk tercantum`
+                  : "Berlaku untuk semua produk"}
+              </span>
+            </div>
+            <textarea value={values.terms} onChange={(event) => setField("terms", event.target.value)} rows={4} className={inputClassName} />
           </FormField>
           <FormField label="Maksimum diskon" hint="Kosongkan jika tidak dibatasi.">
             <FormattedNumberInput min="0" value={values.maxDiscount} onChange={(value) => setField("maxDiscount", value)} className={inputClassName} />
@@ -394,14 +461,18 @@ export function VoucherFormDialog({ open, entity, portal, onClose, onSaved, onDe
               onSearch={setProductSearch}
             />
           </FormField>
-          <FormField label="Gambar voucher" hint="JPG, PNG, atau WEBP maksimal 3 MB.">
-            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => setField("imageFile", event.target.files?.[0] || null)} className="block w-full bg-slate-50 p-2.5 text-sm" />
-          </FormField>
-          {previewImageUrl ? (
-            <div className="md:col-span-2 overflow-hidden bg-slate-100">
-              <img src={previewImageUrl} alt="Preview voucher" className="h-40 w-full object-cover" />
-            </div>
-          ) : null}
+          <div className="md:col-span-2 rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 p-3">
+            <FormField label="Gambar voucher" hint="JPG, PNG, atau WEBP maksimal 3 MB. Satu gambar dipakai untuk semua tampilan.">
+              <ImageFilePicker
+                value={values.imageUrl}
+                onChange={(url) => setField("imageUrl", url || "")}
+                scope="vouchers"
+                label="Unggah gambar"
+                aspectClassName="aspect-[4/1]"
+                maxSizeMb={3}
+              />
+            </FormField>
+          </div>
           <div className="md:col-span-2">
             <div className="flex h-11 items-center justify-between rounded-xl border border-slate-200 bg-white px-3">
               <span className="text-sm font-bold text-slate-700">Status aktif</span>

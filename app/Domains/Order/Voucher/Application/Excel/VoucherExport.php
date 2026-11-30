@@ -5,24 +5,27 @@ declare(strict_types=1);
 namespace App\Domains\Order\Voucher\Application\Excel;
 
 use App\Domains\Order\Voucher\Domain\Entities\Voucher;
-use App\Domains\Catalog\Product\Infrastructure\Persistence\Models\ProductModel;
 use App\Domains\Shared\Excel\Application\Exports\BaseExport;
-use App\Domains\Shared\Excel\Application\Imports\BaseImport;
-use App\Domains\Shared\Excel\Application\Templates\BaseTemplateExport;
+use App\Domains\Shared\Media\Application\Services\StoredImagePath;
 use Illuminate\Support\Collection;
 
 class VoucherExport extends BaseExport
 {
     protected int $imageColumnIndex = 1;
+
     protected string $imagePathColumn = 'image';
+
     protected int $imageWidth = 80;
+
     protected int $imageHeight = 80;
+
+    private ?Collection $rowsCache = null;
 
     public function __construct(protected ?Collection $vouchers = null) {}
 
     public function collection(): Collection
     {
-        return $this->vouchers ?? Voucher::with('voucherProducts')->get();
+        return $this->rowsCache ??= ($this->vouchers ?? Voucher::with('voucherProducts.variants')->get());
     }
 
     public function headings(): array
@@ -51,11 +54,9 @@ class VoucherExport extends BaseExport
 
     public function map($voucher): array
     {
-        $productCodes = $voucher->voucherProducts->pluck('sku')->implode(';');
-
         return [
             $voucher->code ?? '',
-            $voucher->image ?? '',
+            $this->storedImagePath($voucher->image ?? null),
             $voucher->name ?? '',
             $voucher->discount_target ?? 'product',
             $voucher->discount_type ?? 'percentage',
@@ -70,8 +71,40 @@ class VoucherExport extends BaseExport
             $voucher->usage_limit ?? 0,
             $voucher->usage_limit_per_user ?? 0,
             $voucher->terms ?? '',
-            $productCodes,
+            $this->productSkus($voucher),
             $voucher->is_active ? 'ya' : 'tidak',
         ];
+    }
+
+    /**
+     * SKU produk terkait diambil dari varian karena tabel `products` tidak
+     * menyimpan kolom SKU (SKU ada di `product_variants`).
+     */
+    private function productSkus(Voucher $voucher): string
+    {
+        if (! $voucher->relationLoaded('voucherProducts')) {
+            $voucher->load('voucherProducts.variants');
+        }
+
+        return $voucher->voucherProducts
+            ->flatMap(fn ($product) => $product->variants->pluck('sku'))
+            ->filter(fn (mixed $sku): bool => trim((string) $sku) !== '')
+            ->unique()
+            ->implode(';');
+    }
+
+    /**
+     * Data lama menyimpan URL absolut (http://host/storage/...). BaseExport
+     * melewati URL http, jadi normalisasi ke path disk `public` agar gambar
+     * tetap tersemat di file export.
+     */
+    protected function getImagePath($row): ?string
+    {
+        return $this->storedImagePath($row->image ?? null) ?: null;
+    }
+
+    private function storedImagePath(mixed $value): string
+    {
+        return (string) (StoredImagePath::toStoragePath($value) ?? '');
     }
 }

@@ -15,6 +15,9 @@ final class CreateUserDTO
         public ?string $avatar = null,
         public bool $isEmailVerified = false,
         public bool $isActive = true,
+        public ?string $kodePelanggan = null,
+        public ?string $catatanPelanggan = null,
+        public ?int $customerId = null,
     ) {}
 
     public static function fromArray(array $data): self
@@ -28,6 +31,9 @@ final class CreateUserDTO
             avatar: $data['avatar'] ?? null,
             isEmailVerified: (bool) ($data['is_email_verified'] ?? false),
             isActive: (bool) ($data['is_active'] ?? true),
+            kodePelanggan: $data['kode_pelanggan'] ?? null,
+            catatanPelanggan: $data['catatan_pelanggan'] ?? null,
+            customerId: isset($data['customer_id']) ? (int) $data['customer_id'] : null,
         );
     }
 }

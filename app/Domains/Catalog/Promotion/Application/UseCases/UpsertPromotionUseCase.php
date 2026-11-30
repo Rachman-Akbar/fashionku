@@ -106,6 +106,10 @@ final class UpsertPromotionUseCase
             if ($path === '' || ! $this->isInternalPath($path)) {
                 throw new InvalidArgumentException('Halaman target wajib berupa path internal, contoh /promotions atau /category/pria.');
             }
+
+            if ($this->isOperatorPath($path)) {
+                throw new InvalidArgumentException('Halaman target harus halaman marketplace pembeli, bukan halaman admin/seller.');
+            }
         }
 
         if ($dto->clickAction === 'url') {
@@ -118,11 +122,26 @@ final class UpsertPromotionUseCase
             if (! $this->isInternalPath($url) && filter_var($url, FILTER_VALIDATE_URL) === false) {
                 throw new InvalidArgumentException('URL target harus berupa URL lengkap (https://...) atau path internal yang diawali /.');
             }
+
+            if ($this->isInternalPath($url) && $this->isOperatorPath($url)) {
+                throw new InvalidArgumentException('URL target harus halaman marketplace pembeli, bukan halaman admin/seller.');
+            }
         }
     }
 
     private function isInternalPath(string $value): bool
     {
         return str_starts_with($value, '/') && ! str_starts_with($value, '//');
+    }
+
+    /**
+     * Banner promosi tampil di marketplace pembeli, jadi path panel operator
+     * (admin/seller) tidak masuk akal dan akan berakhir di halaman login.
+     */
+    private function isOperatorPath(string $value): bool
+    {
+        $path = '/'.ltrim(strtolower((string) parse_url($value, PHP_URL_PATH)), '/');
+
+        return $path === '/admin' || str_starts_with($path, '/admin/') || $path === '/seller' || str_starts_with($path, '/seller/');
     }
 }

@@ -21,6 +21,7 @@ function ModuleFrameInner({
   onRefresh,
   onCreate,
   createLabel = "Tambah Data",
+  liveSearch = false,
   children,
   filters,
   hideCreate = false,
@@ -66,6 +67,7 @@ function ModuleFrameInner({
         onQueryChange={onQueryChange}
         onRefresh={onRefresh}
         refreshing={refreshing}
+        liveSearch={liveSearch}
         onCreate={onCreate}
         createLabel={createLabel}
         placeholder={placeholder}

@@ -128,7 +128,17 @@ export function useSaveFinance() {
 }
 
 export function useRecordFinancePayment() {
-  return useMutationHelper(({ id, ...values }) => patch(`/api/v1/seller/finance/${id}/payments`, values), advancedKeys.finance);
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...values }) => patch(`/api/v1/seller/finance/${id}/payments`, values),
+    onSuccess: () => {
+      // Daftar transaksi (sisa tagihan) DAN riwayat pembayaran harus segar:
+      // "finance-payments" bukan turunan dari kunci "finance", jadi keduanya
+      // diinvalidasi terpisah agar riwayat langsung menampilkan cicilan baru.
+      refresh(queryClient, advancedKeys.finance);
+      refresh(queryClient, advancedKeys.financePayments);
+    },
+  });
 }
 
 export function useFinancePaymentHistory(id, enabled = true) {

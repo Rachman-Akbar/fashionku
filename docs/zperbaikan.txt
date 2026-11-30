@@ -156,13 +156,13 @@ Bahan Baku
 
 Atur agar tab stok pada halaman upsert product maupun bahan baku menampikan riwayat pergerakan stok. Jika ditekan maka redirect ke halaman stok detail yang sesuai
 
-
 Penjualan
     1.  Tambahkan mode view kanban board untuk memudahkan pengubahan status order
     2.  Perbaiki agar bisa melakukan import dan ekspor excel penjualan
     3.  Penjualan harus mempunyai data pelanggan
+    4.  Perbaiki agar bisa menampilkan grafik penjualannya juga
 
-Keuangan
+lakukan pengoptimalan fitur menu Keuangan pad dmin panel sebagia berikut
     1.  Perbaiki agar bisa melakukan import dan ekspor excel transaksi keuangan
     2.  Terapkan agar bisa import gambar sebagai bukti transparansi
             1. Keuangan umum (pemasukan, pengeluaran, surat hutang, surat piutang)
@@ -177,18 +177,23 @@ Stok
     6.  Tambahkan kolom stok PO, Kiriman Terjadwal, Stock tersedia pada jenis product agar tidak terjadi kesalahan kekurangan stok
     7.  Perbaiki saat beralih ke halaman stok aplikasi mlah ter refresh seharusnya hanya beralih ke halaman lain
     8.  Sesuaikan fitur pilih kolom karena tidk berjaln dengan baik selalu terbuka namun tidak berfungsi
+    9.  Bug lainnya tidak dapat menuju ke detail stock malahdiarahkan ke product atau bahan baku. 
+
+Subtab Stok Product dan Bahanbaku juga mengalami bug tidak dapat menuju detail dan juga tidak dapat menuju ke detail order jika keluar karena penjualan
+
 
 Voucher
     1.  Perbaiki agar bisa melakukan import dan ekspor excel voucher
     2.  Terapkan agar bisa import gambar saat melakukan pembuatan voucher
     3.  Terapkan persyaratan dan ketentuan voucher agar bisa diatur saat pembuatan voucher. Jika diskon product maka mengambil kode SKU product
+Game Match card pada buyer marketplace untuk mendapat voucher diskon atau hadiah lainnya. Letakkan di sidebar profile
 
 Promosi
     1.  Perbaiki agar bisa melakukan import dan ekspor excel promosi
     2.  Terapkan agar bisa import gambar saat melakukan pembuatan promosi
     3.  Promosi bisa redirect ke halaman tertentu misal ke halaman product, halaman kategori, halaman voucher, halaman promosi, halaman marketing, halaman user, halaman pelanggan, halaman pesanan, halaman keuangan, halaman stok, dll. Atur agar url nya benar dan panduan cara mendapatkan urlnya
 
-Manajemen User dan Pelanggan (Karena saling berelasi)
+Manajemen User dan Pelanggan (Karena saling berelasi) User role buyer harus mempunyai data pelangganm namun pelanggan tidak harus mempunyai data user
     1.  Perbaiki agar bisa melakukan import dan ekspor excel user dan pelanggan
     2.  Terapkan agar bisa import gambar saat melakukan pembuatan user dan pelanggan
     3.  Jika role selain buyer maka tidak perlu menjadi atau mengisi data pelanggan.
@@ -198,16 +203,16 @@ Manajemen User dan Pelanggan (Karena saling berelasi)
             2.  User role buyer + buat pelanggan
             3.  Pelanggan + buat user role buyer
             4.  Pelanggan + ambil data user role buyer yang sudah ada
+            5.  Pelanggan
 
 Jadwal
     1.  Perbaiki agar bisa melakukan import dan ekspor excel dan gambar kalender jadwal
     2.  Terapkan agar bisa import gambar saat melakukan pembuatan jadwal
     3.  Atur agar bisa mengatur jadwal untuk user tertentu misal untuk marketing, kurir, dll
-    4.  Perbaiki agar bisa mengatur jadwal diulag setiap periode waktu tertentu
+    4.  Perbaiki agar bisa mengatur jadwal diulang setiap periode waktu tertentu
+
+Chat Buyer saat memutuskan hubungi penjual di halaman detail maka bisa muncul chat belum terkirim "mau tanya product ini?" sama seperti pada shopee yang bisa tanya product langsung
 
 Hapus kunjungi ke marketplace ganti dengan lihat review lainny untuk product ini dan diarahkan ke sub tab review pada halaman product. 
 Pastikan review dan rate dari pelanggan di marketplace. btw kolom bintng gunakan kuning jngn hitam pada icon bintangnya aggar lebih mencolok. 
 Tambahkan fitur mode tampilan grafik untukmenampilkan product terlarisnya
-
-
-Game Match card untuk mendapat voucher diskon atau hadiah lainnya. 

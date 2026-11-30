@@ -1,5 +1,6 @@
 import { memo, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/features/auth/context/AuthContext";
 import { FormField, inputClassName } from "@/shared/components/form/FormField";
 import { QuantityInput } from "@/shared/components/form/QuantityInput";
 import { toTitleCase } from "@/shared/utils/textFormatter";
@@ -44,14 +45,24 @@ export const ProductStockFields = memo(function ProductStockFields({
   productId = null,
 }) {
   const navigate = useNavigate();
+  const { activeRole } = useAuth();
+  const stockPageHref = activeRole === "admin" ? "/admin/stock" : "/seller/stock";
   const goToStockDetail = (row) => {
-    // Jika pergerakan terkait penjualan/order, buka halaman detail order
-    if (row.reference_type === "order" || row.reference_type === "sale" || row.reference_type === "penjualan") {
-      navigate(`/orders/${row.reference_number || ""}`);
+    // Jika pergerakan terkait penjualan/order, buka halaman detail order.
+    // Admin/operator memakai halaman Penjualan (/admin/orders); peran lain
+    // memakai halaman detail order buyer (/orders/:id). Sebelumnya admin
+    // diarahkan ke /orders/:id (route buyer) sehingga detail order gagal dibuka.
+    const ref = row.reference_id ?? row.reference_number;
+    if ((row.reference_type === "order" || row.reference_type === "sale" || row.reference_type === "penjualan") && ref) {
+      if (activeRole === "admin") {
+        navigate("/admin/orders");
+      } else {
+        navigate(`/orders/${ref}`);
+      }
       return;
     }
     // Jika terkait stok, buka halaman stok
-    navigate(`/seller/stock`);
+    navigate(stockPageHref);
   };
   const totals = useMemo(() => mode === "variant"
     ? variants.reduce((total, variant) => ({ stock: total.stock + Number(variant.stock || 0) }), { stock: 0 })

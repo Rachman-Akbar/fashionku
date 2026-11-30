@@ -28,6 +28,7 @@ use App\Domains\Order\Voucher\Application\Excel\VoucherTemplateExport;
 use App\Domains\Seller\Customers\Application\Excel\CustomerExport;
 use App\Domains\Seller\Customers\Application\Excel\CustomerImport;
 use App\Domains\Seller\Customers\Application\Excel\CustomerTemplateExport;
+use App\Domains\Seller\Finance\Application\Excel\FinanceExampleExport;
 use App\Domains\Seller\Finance\Application\Excel\FinanceExport;
 use App\Domains\Seller\Finance\Application\Excel\FinanceImport;
 use App\Domains\Seller\Finance\Application\Excel\FinanceTemplateExport;
@@ -35,6 +36,9 @@ use App\Domains\Seller\Inventory\Application\Excel\RawMaterialExport;
 use App\Domains\Seller\Inventory\Application\Excel\RawMaterialImport;
 use App\Domains\Seller\Inventory\Application\Excel\RawMaterialTemplateExport;
 use App\Domains\Seller\Inventory\Infrastructure\Persistence\Models\RawMaterialModel;
+use App\Domains\Seller\Schedule\Application\Excel\ScheduleExport;
+use App\Domains\Seller\Schedule\Application\Excel\ScheduleImport;
+use App\Domains\Seller\Schedule\Application\Excel\ScheduleTemplateExport;
 use App\Domains\Seller\Stock\Application\Excel\StockExport;
 use App\Domains\Seller\Stock\Application\Excel\StockImport;
 use App\Domains\Seller\Stock\Application\Excel\StockTemplateExport;
@@ -116,12 +120,22 @@ final class ExcelController extends Controller
             'import' => VoucherImport::class,
             'template' => VoucherTemplateExport::class,
             'label' => 'Voucher',
+            // SKU produk terkait berasal dari varian, jadi wajib di-eager load
+            // agar kolom produk_terkait terisi saat export.
+            'eager' => ['voucherProducts.variants'],
         ],
         'promotion' => [
             'export' => PromotionExport::class,
             'import' => PromotionImport::class,
             'template' => PromotionTemplateExport::class,
             'label' => 'Promosi',
+        ],
+        'schedule' => [
+            'export' => ScheduleExport::class,
+            'import' => ScheduleImport::class,
+            'template' => ScheduleTemplateExport::class,
+            'label' => 'Jadwal',
+            'eager' => ['assignedUser'],
         ],
     ];
 
@@ -156,6 +170,13 @@ final class ExcelController extends Controller
             }
 
             $export = new ProductExampleExport($case);
+        } elseif ($module === 'finance') {
+            // Keuangan punya dua kasus: transaksi saja, dan transaksi + bayar.
+            if (! in_array($case, FinanceExampleExport::CASES, true)) {
+                abort(404, "Contoh import {$case} tidak tersedia.");
+            }
+
+            $export = new FinanceExampleExport($case);
         } else {
             if ($case !== 'default') {
                 abort(404, "Contoh import {$case} tidak tersedia.");
@@ -291,6 +312,10 @@ final class ExcelController extends Controller
             return $this->previewCategory($file->getRealPath(), $importMode);
         }
 
+        if ($module === 'finance') {
+            return $this->previewFinance($file->getRealPath(), $importMode);
+        }
+
         $spreadsheet = IOFactory::load($file->getRealPath());
         $sheet = $spreadsheet->getActiveSheet();
         $rows = $sheet->toArray(null, false, true, true);
@@ -363,12 +388,12 @@ final class ExcelController extends Controller
                 $seenKeys[$keyValue] = true;
 
                 if ($importMode === 'create') {
-                    $existing = $import->findExisting($keyValue);
+                    $existing = $import->existingForKey($keyValue);
                     if ($existing) {
                         $errors[] = 'Kode sudah terdaftar';
                     }
                 } elseif ($importMode === 'update') {
-                    $existing = $import->findExisting($keyValue);
+                    $existing = $import->existingForKey($keyValue);
                     if (! $existing) {
                         $errors[] = 'Kode tidak ditemukan';
                     }
@@ -525,6 +550,20 @@ final class ExcelController extends Controller
         }
 
         $config = $this->getModuleConfig($module);
+
+        // Pelanggan memakai id baris `seller_customers` (bukan id users),
+        // sehingga filter tidak boleh memakai model User.
+        if ($module === 'customer') {
+            $rows = (new CustomerExport)->collection();
+            $wanted = array_map('strval', $ids);
+
+            if ($wanted !== []) {
+                $rows = $rows->filter(fn ($row): bool => in_array((string) ($row->id ?? ''), $wanted, true))->values();
+            }
+
+            return $rows;
+        }
+
         $importClass = $config['import'];
         $import = new $importClass;
 
@@ -872,6 +911,192 @@ final class ExcelController extends Controller
         ]);
     }
 
+    /**
+     * Pratinjau import keuangan.
+     *
+     * Satu sheet berisi dua jenis baris (kolom `jenis_data`): transaksi dan
+     * pembayaran/cicilan. Baris pembayaran divalidasi terhadap sisa tagihan,
+     * termasuk transaksi baru yang ditulis di file yang sama dan angsuran
+     * sebelumnya pada file itu, sehingga urutan baris tidak jadi masalah.
+     */
+    private function previewFinance(string $path, string $importMode): JsonResponse
+    {
+        $sheet = IOFactory::load($path)->getSheet(0);
+        $rows = $sheet->toArray(null, false, true, true);
+
+        if (empty($rows)) {
+            return response()->json(['success' => false, 'message' => 'File kosong atau tidak dapat dibaca.'], 422);
+        }
+
+        $headers = array_map(fn ($header) => strtolower(trim((string) $header)), array_shift($rows));
+        $missing = array_diff(['kode_keuangan', 'jumlah'], $headers);
+        if ($missing !== []) {
+            return response()->json(['success' => false, 'message' => 'Kolom wajib hilang: '.implode(', ', $missing)], 422);
+        }
+
+        $entries = [];
+        foreach ($rows as $index => $row) {
+            $data = [];
+            foreach ($headers as $columnIndex => $header) {
+                $columnNumber = is_int($columnIndex) ? $columnIndex + 1 : Coordinate::columnIndexFromString((string) $columnIndex);
+                $data[$header] = $row[$columnIndex] ?? $row[$columnNumber] ?? null;
+            }
+
+            if (trim(implode('', array_map(fn ($value) => (string) $value, $data))) === '') {
+                continue;
+            }
+
+            $entries[] = ['row' => $index + 2, 'data' => $data];
+        }
+
+        // Transaksi di file yang sama (belum ada di database) dipakai untuk
+        // memvalidasi baris pembayaran yang merujuk kodenya.
+        $pendingTransactions = [];
+        foreach ($entries as $entry) {
+            if ($this->isFinancePaymentRow($entry['data'])) {
+                continue;
+            }
+
+            $code = strtolower(trim((string) ($entry['data']['kode_keuangan'] ?? '')));
+            if ($code === '') {
+                continue;
+            }
+
+            $pendingTransactions[$code] = [
+                'type' => strtolower(trim((string) ($entry['data']['tipe'] ?? 'expense'))) ?: 'expense',
+                'amount' => (float) ($entry['data']['jumlah'] ?? 0),
+                'paid' => (float) ($entry['data']['terbayar'] ?? 0),
+            ];
+        }
+
+        $previewRows = [];
+        $valid = 0;
+        $invalid = 0;
+        $seenCodes = [];
+        $remaining = [];
+
+        foreach ($entries as $entry) {
+            $data = $entry['data'];
+            $code = strtolower(trim((string) ($data['kode_keuangan'] ?? '')));
+
+            $errors = $this->isFinancePaymentRow($data)
+                ? $this->previewFinancePaymentErrors($code, $data, $pendingTransactions, $remaining)
+                : $this->previewFinanceTransactionErrors($code, $data, $importMode, $seenCodes);
+
+            if ($errors === []) {
+                $valid++;
+            } else {
+                $invalid++;
+            }
+
+            $previewRows[] = [
+                'row' => $entry['row'],
+                'sheet' => $sheet->getTitle(),
+                'data' => $data,
+                'errors' => $errors,
+                'valid' => $errors === [],
+            ];
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'total_rows' => $valid + $invalid,
+                'valid_rows' => $valid,
+                'invalid_rows' => $invalid,
+                'requires_confirmation' => $invalid > 0 && $valid > 0,
+                'can_continue' => $invalid === 0,
+                'preview' => $previewRows,
+            ],
+        ]);
+    }
+
+    private function isFinancePaymentRow(array $data): bool
+    {
+        $kind = strtolower(trim((string) ($data['jenis_data'] ?? '')));
+
+        return in_array($kind, FinanceTemplateExport::PAYMENT_ROW_TYPES, true);
+    }
+
+    /** @param  array<string, bool>  $seenCodes */
+    private function previewFinanceTransactionErrors(string $code, array $data, string $importMode, array &$seenCodes): array
+    {
+        $errors = [];
+
+        if ($code === '') {
+            $errors[] = 'Kode keuangan wajib diisi.';
+        } elseif (isset($seenCodes[$code])) {
+            $errors[] = "Kode duplikat dalam file: {$code}";
+        } else {
+            $seenCodes[$code] = true;
+            $exists = DB::table('financial_transactions')->whereRaw('LOWER(TRIM(reference_number)) = ?', [$code])->exists();
+
+            if ($importMode === 'create' && $exists) {
+                $errors[] = 'Kode sudah terdaftar.';
+            }
+            if ($importMode === 'update' && ! $exists) {
+                $errors[] = 'Kode tidak ditemukan.';
+            }
+        }
+
+        if (trim((string) ($data['judul'] ?? '')) === '') {
+            $errors[] = 'Judul wajib diisi untuk baris transaksi.';
+        }
+
+        if (! is_numeric($data['jumlah'] ?? null) || (float) ($data['jumlah'] ?? 0) <= 0) {
+            $errors[] = 'Jumlah harus angka lebih besar dari 0.';
+        }
+
+        return $errors;
+    }
+
+    /**
+     * @param  array<string, array{type: string, amount: float, paid: float}>  $pendingTransactions
+     * @param  array<string, float>  $remaining
+     */
+    private function previewFinancePaymentErrors(string $code, array $data, array $pendingTransactions, array &$remaining): array
+    {
+        if ($code === '') {
+            return ['Kode keuangan transaksi wajib diisi untuk baris pembayaran.'];
+        }
+
+        $transaction = DB::table('financial_transactions')
+            ->whereRaw('LOWER(TRIM(reference_number)) = ?', [$code])
+            ->first(['type', 'amount', 'paid_amount']);
+
+        $resolved = $transaction
+            ? ['type' => (string) $transaction->type, 'amount' => (float) $transaction->amount, 'paid' => (float) $transaction->paid_amount]
+            : ($pendingTransactions[$code] ?? null);
+
+        if ($resolved === null) {
+            return ["Transaksi '{$code}' tidak ditemukan."];
+        }
+
+        if (! in_array($resolved['type'], ['payable', 'receivable'], true)) {
+            return ["Transaksi '{$code}' bukan hutang/piutang."];
+        }
+
+        $remaining[$code] ??= max(0, $resolved['amount'] - $resolved['paid']);
+        $amount = (float) ($data['jumlah'] ?? 0);
+
+        if ($remaining[$code] <= 0) {
+            return ["Transaksi '{$code}' sudah lunas."];
+        }
+
+        if (! is_numeric($data['jumlah'] ?? null) || $amount <= 0) {
+            return ['Jumlah pembayaran harus angka lebih besar dari 0.'];
+        }
+
+        if ($amount > $remaining[$code] + 0.001) {
+            return ['Jumlah melebihi sisa tagihan ('.number_format($remaining[$code], 0, ',', '.').').'];
+        }
+
+        $remaining[$code] -= $amount;
+
+        return [];
+    }
+
+
     private function previewCategory(string $path, string $importMode): JsonResponse
     {
         $spreadsheet = IOFactory::load($path);
@@ -969,6 +1194,25 @@ final class ExcelController extends Controller
 
         $ids = $request->input('ids');
 
+        // Pelanggan: hapus baris pelanggan (dan akun buyer tanpa riwayat)
+        // melalui service agar invarian user ↔ pelanggan tetap terjaga.
+        if ($module === 'customer') {
+            $service = app(\App\Domains\Seller\Customers\Application\Services\CustomerService::class);
+            $deleted = 0;
+
+            foreach ($ids as $id) {
+                if ($service->delete((string) $id)) {
+                    $deleted++;
+                }
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Data berhasil dihapus.',
+                'data' => ['deleted_count' => $deleted],
+            ]);
+        }
+
         $modelClass = $config['import'];
         $import = new $modelClass;
         $model = $import->modelInstance();
@@ -1000,6 +1244,12 @@ final class ExcelController extends Controller
             }
 
             $ids = $all;
+        }
+
+        if ($module === 'schedule') {
+            // Baris hasil pengulangan tidak punya parent di daftar pilihan UI,
+            // jadi ikut dihapus bersama jadwal induknya.
+            DB::table($table)->whereIn('recurrence_parent_id', $ids)->delete();
         }
 
         $deleted = DB::table($table)->whereIn($keyColumn, $ids)->delete();

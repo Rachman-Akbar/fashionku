@@ -92,7 +92,17 @@ final class EloquentUserRepository implements UserRepositoryInterface
 
             // Invarian: setiap user ber-role buyer selalu punya tepat satu
             // baris data pelanggan (registrasi, admin, dan import memakai jalur ini).
-            $this->syncCustomerRecord($user);
+            $this->syncCustomerRecord($user, $dto->kodePelanggan, $dto->catatanPelanggan);
+
+            // Plotting pelanggan: baris pelanggan pilihan admin ditautkan ke
+            // akun ini (menggantikan baris auto-provision).
+            if ($dto->customerId !== null) {
+                $user->unsetRelation('roles');
+
+                if ($user->hasRole('buyer')) {
+                    $this->customerRecords->linkSelectedToUser((string) $user->id, (int) $dto->customerId);
+                }
+            }
 
             return $user->refresh()->load('roles:id,name,is_active');
         });
@@ -150,7 +160,17 @@ final class EloquentUserRepository implements UserRepositoryInterface
                 $user->tokens()->delete();
             }
 
-            $this->syncCustomerRecord($user);
+            $this->syncCustomerRecord($user, $dto->kodePelanggan, $dto->catatanPelanggan);
+
+            // Plotting pelanggan: baris pelanggan pilihan admin ditautkan ke
+            // akun ini (menggantikan baris auto-provision milik user).
+            if ($dto->customerId !== null) {
+                $user->unsetRelation('roles');
+
+                if ($user->hasRole('buyer')) {
+                    $this->customerRecords->linkSelectedToUser((string) $user->id, (int) $dto->customerId);
+                }
+            }
         });
 
         return $user->refresh()->load('roles:id,name,is_active');
@@ -167,6 +187,10 @@ final class EloquentUserRepository implements UserRepositoryInterface
         return DB::transaction(function () use ($user): bool {
             $user->tokens()->delete();
             $user->roles()->detach();
+
+            // Menghapus akun juga menghapus data pelanggan miliknya supaya
+            // tidak tersisa pelanggan yang menunjuk akun yang sudah dihapus.
+            $this->customerRecords->forgetForNonBuyer((string) $user->id);
 
             return (bool) $user->delete();
         });
@@ -310,23 +334,29 @@ final class EloquentUserRepository implements UserRepositoryInterface
 
         if ($roleName === 'buyer') {
             $this->syncCustomerRecord($user);
+        } else {
+            $this->customerRecords->forgetForNonBuyer((string) $user->id);
         }
     }
 
     /**
-     * Jaga invarian "user buyer = satu baris data pelanggan". Baris yang sudah
-     * ada tidak pernah dihapus walau role berubah, sehingga riwayat kode &
-     * catatan pelanggan tetap utuh.
+     * Jaga invarian relasi user ↔ pelanggan:
+     *  - user buyer selalu memiliki tepat satu baris pelanggan,
+     *  - user non-buyer (admin/staff) tidak boleh memiliki data pelanggan.
+     * Baris pelanggan yang tertaut lewat email juga dilepas saat role berubah
+     * menjadi non-buyer agar email tersebut tidak dianggap sebagai pelanggan.
      */
-    private function syncCustomerRecord(User $user): void
+    private function syncCustomerRecord(User $user, ?string $kodePelanggan = null, ?string $catatanPelanggan = null): void
     {
         $user->unsetRelation('roles');
 
         if (! $user->hasRole('buyer')) {
+            $this->customerRecords->forgetForNonBuyer((string) $user->id);
+
             return;
         }
 
-        $this->customerRecords->ensureForBuyer((string) $user->id, (string) ($user->name ?? ''));
+        $this->customerRecords->ensureForBuyer((string) $user->id, (string) ($user->name ?? ''), $kodePelanggan, $catatanPelanggan);
     }
 
     public function getActiveRoleFromCurrentToken(User $user): ?string

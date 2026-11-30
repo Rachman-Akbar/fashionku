@@ -1,15 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PromotionHighlightCard } from "@/features/catalog/promotion/components/PromotionHighlightCard";
 import { usePromotionHighlights } from "@/features/catalog/promotion/services/promotionService";
 import { useActiveVouchers } from "@/features/order/voucher/services/voucherService";
 import { AsyncState } from "@/shared/components/feedback/AsyncState";
 import { Ticket, Tag } from "lucide-react";
-import { resolveMediaUrl } from "@/core/utils/mediaUrl";
 import { Link, useSearchParams } from "react-router-dom";
 
 const PLACEHOLDER_SVG = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600' viewBox='0 0 600 600'%3E%3Crect width='600' height='600' fill='%23f3f4f6'/%3E%3Cpath d='M180 385h240l-74-94-54 68-42-52-70 78Z' fill='%23d1d5db'/%3E%3Ccircle cx='235' cy='235' r='35' fill='%23d1d5db'/%3E%3C/svg%3E";
 
-function VoucherCard({ voucher }) {
+function VoucherCard({ voucher, highlighted }) {
   const handleImageError = (e) => {
     e.currentTarget.src = PLACEHOLDER_SVG;
   };
@@ -17,7 +16,8 @@ function VoucherCard({ voucher }) {
   return (
     <Link
       to={`/profile/vouchers?code=${voucher.code}`}
-      className="group relative block aspect-[16/9] overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-500 shadow-sm"
+      id={`voucher-${voucher.code}`}
+      className={`group relative block aspect-[16/9] overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-500 shadow-sm ${highlighted ? "ring-4 ring-emerald-400 ring-offset-2" : ""}`}
     >
       {voucher.imageUrl ? (
         <img
@@ -45,11 +45,30 @@ function VoucherCard({ voucher }) {
 
 export default function PromotionPage() {
   const [searchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState(searchParams.get("tab") || "promotion");
+  const requestedTab = searchParams.get("tab");
+  const focusedPromotionId = Number(searchParams.get("promotion") || 0);
+  const focusedVoucherCode = searchParams.get("code") || "";
+  const [activeTab, setActiveTab] = useState(requestedTab === "voucher" ? "voucher" : "promotion");
   const promotionsQuery = usePromotionHighlights();
   const vouchersQuery = useActiveVouchers();
   const promotions = promotionsQuery.data || [];
   const vouchers = vouchersQuery.data || [];
+
+  // Promosi lain bisa menautkan ke ?tab=voucher atau ?tab=promotion. Sinkronkan
+  // saat query berubah agar tautan tetap membuka tab yang diminta.
+  useEffect(() => {
+    if (requestedTab === "voucher" || requestedTab === "promotion") setActiveTab(requestedTab);
+  }, [requestedTab]);
+
+  useEffect(() => {
+    if (!focusedPromotionId || activeTab !== "promotion") return;
+    document.getElementById(`promotion-${focusedPromotionId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [activeTab, focusedPromotionId, promotions.length]);
+
+  useEffect(() => {
+    if (!focusedVoucherCode || activeTab !== "voucher") return;
+    document.getElementById(`voucher-${focusedVoucherCode}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [activeTab, focusedVoucherCode, vouchers.length]);
 
   return (
     <main className="mx-auto max-w-[1200px] px-4 py-8">
@@ -96,7 +115,7 @@ export default function PromotionPage() {
           {promotions.length ? (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {promotions.map((promotion) => (
-                <PromotionHighlightCard key={promotion.id} promotion={promotion} />
+                <PromotionHighlightCard key={promotion.id} promotion={promotion} highlighted={promotion.id === focusedPromotionId} id={`promotion-${promotion.id}`} />
               ))}
             </div>
           ) : null}
@@ -112,7 +131,7 @@ export default function PromotionPage() {
           {vouchers.length ? (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {vouchers.map((voucher) => (
-                <VoucherCard key={voucher.id} voucher={voucher} />
+                <VoucherCard key={voucher.id} voucher={voucher} highlighted={voucher.code === focusedVoucherCode} />
               ))}
             </div>
           ) : null}

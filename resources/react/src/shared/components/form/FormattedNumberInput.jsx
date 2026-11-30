@@ -5,10 +5,18 @@ import { cn } from "@/shared/utils/utils";
 /**
  * Ubah input mentah menjadi string angka bersih (tanpa pemisah ribuan).
  * - mode bilangan bulat: hanya digit (mendukung tanda minus di depan).
- * - mode desimal: separator paling kanan diperlakukan sebagai desimal,
- *   sisanya (titik/koma) dianggap pemisah ribuan dan dibuang.
+ * - mode desimal: mengikuti format tampilan id-ID, yaitu titik = pemisah
+ *   ribuan (dibuang) dan koma = pemisah desimal.
+ *
+ * Titik TIDAK pernah dibaca sebagai desimal. Dulu separator terakhir dianggap
+ * desimal sehingga mengetik "9.000.000" berubah menjadi 9,000000000 (nominal
+ * pembayaran terbaca 9 rupiah). Karena tampilan komponen ini juga memakai
+ * titik sebagai pemisah ribuan, membaca balik dengan aturan yang sama membuat
+ * pengeditan angka tidak pernah menggeser nominal.
+ *
+ * `scale` membatasi jumlah digit desimal (mis. 2 untuk nominal uang).
  */
-export function sanitizeNumberInput(input, decimal = false) {
+export function sanitizeNumberInput(input, decimal = false, scale = null) {
   const raw = input == null ? "" : String(input);
   const negative = raw.trim().startsWith("-");
 
@@ -18,18 +26,22 @@ export function sanitizeNumberInput(input, decimal = false) {
   }
 
   const stripped = raw.replace(/[^\d.,]/g, "");
-  const decimalPos = Math.max(stripped.lastIndexOf(","), stripped.lastIndexOf("."));
+  const commaPosition = stripped.indexOf(",");
 
-  let intPart;
-  let decPart = null;
-  if (decimalPos === -1) {
-    intPart = stripped.replace(/[.,]/g, "");
-  } else {
-    intPart = stripped.slice(0, decimalPos).replace(/[.,]/g, "");
-    decPart = stripped.slice(decimalPos + 1).replace(/[.,]/g, "");
+  let intPart = commaPosition === -1 ? stripped : stripped.slice(0, commaPosition);
+  let decPart = commaPosition === -1 ? null : stripped.slice(commaPosition + 1);
+
+  intPart = intPart.replace(/[.,]/g, "").replace(/^0+(?=\d)/, "");
+  if (decPart !== null) {
+    decPart = decPart.replace(/[.,]/g, "");
+    if (scale !== null) decPart = decPart.slice(0, Math.max(0, scale));
   }
 
-  return `${negative ? "-" : ""}${intPart}${decPart !== null ? `.${decPart}` : ""}`;
+  if (intPart === "" && !decPart) {
+    return negative ? "-" : "";
+  }
+
+  return `${negative ? "-" : ""}${intPart || "0"}${decPart ? `.${decPart}` : ""}`;
 }
 
 /**
@@ -37,7 +49,7 @@ export function sanitizeNumberInput(input, decimal = false) {
  * 2000000000 -> "2.000.000.000". Mode desimal menampilkan pecahan setelah
  * koma, mis. 1000.5 -> "1.000,5".
  */
-export function formatNumberDisplay(value, decimal = false) {
+export function formatNumberDisplay(value, decimal = false, scale = null) {
   const raw = value == null ? "" : String(value);
   if (raw === "" || raw === "-") return raw;
 
@@ -46,11 +58,12 @@ export function formatNumberDisplay(value, decimal = false) {
   const dotPos = unsigned.indexOf(".");
 
   let intPart = (dotPos === -1 ? unsigned : unsigned.slice(0, dotPos)).replace(/\D/g, "");
-  const decPart = dotPos === -1 ? null : unsigned.slice(dotPos + 1).replace(/\D/g, "");
-  intPart = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  let decPart = dotPos === -1 ? null : unsigned.slice(dotPos + 1).replace(/\D/g, "");
+  if (decPart !== null && scale !== null) decPart = decPart.slice(0, Math.max(0, scale));
+  intPart = intPart.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 
   let output = intPart;
-  if (decimal && decPart !== null) output += `,${decPart}`;
+  if (decimal && decPart) output = `${intPart || "0"},${decPart}`;
   return `${negative ? "-" : ""}${output}`;
 }
 
@@ -61,11 +74,11 @@ export function formatNumberDisplay(value, decimal = false) {
  */
 const FormattedNumberInput = memo(
   forwardRef(function FormattedNumberInput(
-    { value, onChange, decimal = false, className, inputMode, ...props },
+    { value, onChange, decimal = false, scale = null, className, inputMode, ...props },
     ref,
   ) {
     const handleChange = (event) => {
-      const sanitized = sanitizeNumberInput(event.target.value, decimal);
+      const sanitized = sanitizeNumberInput(event.target.value, decimal, scale);
       onChange?.(sanitized, event);
     };
 
@@ -74,7 +87,7 @@ const FormattedNumberInput = memo(
         ref={ref}
         type="text"
         inputMode={inputMode || (decimal ? "decimal" : "numeric")}
-        value={formatNumberDisplay(value, decimal)}
+        value={formatNumberDisplay(value, decimal, scale)}
         onChange={handleChange}
         className={cn(
           inputClassName,

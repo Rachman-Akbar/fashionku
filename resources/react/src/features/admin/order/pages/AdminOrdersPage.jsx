@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useMemo, useState } from "react";
-import { ADMIN_ORDER_STATUS_OPTIONS, ORDER_TABLE_COLUMNS, OrderManagementTable, orderCardDefinition } from "@/features/admin/order/components/OrderManagementTable";
+import { ADMIN_ORDER_STATUS_OPTIONS, ORDER_TABLE_COLUMNS, OrderManagementTable, orderCardDefinition, KanbanBoard } from "@/features/admin/order/components";
 import { getOrderManagementError, useAdminOrders, useUpdateOrderStatus } from "@/features/admin/order/services/orderManagementService";
 import { EntityToolbar } from "@/shared/components/crud/EntityToolbar";
 import { useListTotalCount } from "@/shared/hooks/useListTotalCount";
@@ -23,7 +23,7 @@ import { ExcelActionButtons } from "@/shared/excel";
 import { showSuccess, showError, confirmAction, showLoading, closeLoading } from "@/shared/utils/sweetAlert";
 
 export default function AdminOrdersPage() {
-  const viewMode = "list";
+  const viewMode = "kanban";
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [type, setType] = useState("");
@@ -268,7 +268,45 @@ toolbar={(
               />
             </>
           ) : null}
-          {rows.length && viewMode !== "grid" && viewMode !== "chart" ? (
+          {rows.length && viewMode === "kanban" ? (
+            <>
+              {/* Header + filter tetap tampil di mode Kanban (body tabel disembunyikan). */}
+              <OrderManagementTable
+                rows={rows}
+                columns={columns}
+                portal="admin"
+                headerOnly
+                pendingId={updateMutation.variables?.id}
+                visibleSet={columnVisibility.visibleSet}
+                columnOrder={columnVisibility.visibleKeys}
+                onOrderChange={columnVisibility.syncVisibleOrder}
+                onFilterStateChange={handleOrderFilterState}
+                onEdit={editor.edit}
+                onPrint={setPrintRow}
+              />
+              <KanbanBoard data={rows} onStatusChange={async (row, nextStatus) => {
+                const confirmed = await confirmAction({
+                  title: "Ubah Status Pesanan",
+                  text: `Pesanan ${row.orderNumber || `#${row.id}`} akan diubah menjadi status "${nextStatus}". Lanjutkan?`,
+                  icon: "question",
+                  confirmButtonText: "Ya, Ubah",
+                  confirmButtonColor: "#059669",
+                });
+                if (!confirmed.isConfirmed) return;
+                const loading = showLoading("Memproses...", `Mengubah status pesanan ke ${nextStatus}`);
+                try {
+                  await updateMutation.mutateAsync({ id: row.id, status: nextStatus, trackingNumber: row.trackingNumber });
+                  closeLoading();
+                  showSuccess("Berhasil", `Pesanan ${row.orderNumber || `#${row.id}`} diubah menjadi ${nextStatus}.`);
+                  ordersQuery.refetch();
+                } catch (error) {
+                  closeLoading();
+                  showError("Gagal", getOrderManagementError(error));
+                }
+              }} />
+            </>
+          ) : null}
+          {rows.length && viewMode !== "grid" && viewMode !== "chart" && viewMode !== "kanban" ? (
             <OrderManagementTable
               rows={rows}
               onFilterStateChange={handleOrderFilterState}

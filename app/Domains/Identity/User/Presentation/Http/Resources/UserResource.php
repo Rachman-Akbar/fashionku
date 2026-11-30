@@ -6,11 +6,18 @@ namespace App\Domains\Identity\User\Presentation\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\DB;
 
 final class UserResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        // Satu query untuk data pelanggan user: kode, catatan, dan id baris
+        // pelanggan (dipakai dropdown plotting di form pengguna).
+        $customer = DB::table('seller_customers')
+            ->where('user_id', $this->resource->id)
+            ->first(['id', 'code', 'note']);
+
         return [
             'id' => $this->resource->id,
             'firebase_uid' => $this->resource->firebase_uid,
@@ -34,6 +41,9 @@ final class UserResource extends JsonResource
             'created_at' => $this->resource->created_at?->toDateTimeString(),
             'updated_at' => $this->resource->updated_at?->toDateTimeString(),
             'deleted_at' => $this->resource->deleted_at?->toDateTimeString(),
+            'kode_pelanggan' => $customer->code ?? null,
+            'catatan_pelanggan' => $customer->note ?? null,
+            'customer_id' => $customer->id ?? null,
         ];
     }
 }

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { Gift, Search, TicketPercent, Truck } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { profileLayout } from "@/features/profile/components/profileLayoutClasses";
 import VoucherDetailModal from "@/features/order/voucher/components/VoucherDetailModal";
 import { useMyVouchers } from "@/features/order/voucher/services/voucherService";
@@ -39,8 +39,10 @@ function getVoucherValue(voucher) {
 
 export default function VouchersPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [filter, setFilter] = useState("all");
-  const [keyword, setKeyword] = useState("");
+  // Tautan promosi voucher mengirim ?code=... agar voucher yang dimaksud langsung tampil.
+  const [keyword, setKeyword] = useState(() => searchParams.get("code") || "");
   const [selectedVoucher, setSelectedVoucher] = useState(null);
   const vouchersQuery = useMyVouchers();
   const vouchers = vouchersQuery.data || [];

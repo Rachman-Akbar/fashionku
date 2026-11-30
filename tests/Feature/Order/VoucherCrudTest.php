@@ -100,6 +100,37 @@ class VoucherCrudTest extends TestCase
         ]);
     }
 
+    public function test_syarat_diskon_produk_mencantumkan_sku_varian(): void
+    {
+        $this->actingAsRole('admin');
+
+        $product = \App\Domains\Catalog\Product\Infrastructure\Persistence\Models\ProductModel::query()->create([
+            'name' => 'Hoodie',
+            'slug' => 'hoodie',
+            'status' => 'published',
+            'is_active' => true,
+        ]);
+
+        DB::table('product_variants')->insert([
+            'product_id' => $product->id,
+            'sku' => 'HD-BLK-M',
+            'name' => 'Hitam M',
+            'price' => 150000,
+            'is_default' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $response = $this->postJson('/api/v1/order/vouchers/admin', $this->payload([
+            'code' => 'HOODIE10',
+            'name' => 'Diskon Hoodie',
+            'product_ids' => [$product->id],
+        ]));
+
+        $response->assertCreated();
+        $this->assertStringContainsString('SKU: HD-BLK-M', $response->json('data.terms'));
+    }
+
     public function test_create_validates_required_fields(): void
     {
         $admin = $this->actingAsRole('admin');

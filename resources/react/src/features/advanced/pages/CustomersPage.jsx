@@ -1,8 +1,6 @@
 import { useDeferredValue, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { useCustomers, useUpdateCustomer } from "@/features/advanced/services/advancedMarketplaceService";
 import { InlineActiveSwitch } from "@/shared/components/form/InlineActiveSwitch";
-import { useAuth } from "@/features/auth/context/AuthContext";
 import { ModuleFrame } from "@/features/advanced/components/ModuleFrame";
 import { DataGrid } from "@/features/advanced/components/DataGrid";
 import { buildDatabaseColumns } from "@/shared/utils/tableData";
@@ -28,9 +26,6 @@ function formatDate(value) {
 
 export default function CustomersPage() {
   const [viewMode, setViewMode] = useViewMode("customers");
-  const navigate = useNavigate();
-  const { activeRole } = useAuth();
-  const admin = activeRole === "admin";
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query.trim());
   const listQuery = useCustomers({ per_page: 20, ...(deferredQuery ? { search: deferredQuery } : {}) });
@@ -119,7 +114,6 @@ export default function CustomersPage() {
   };
 
   return <>
-    {editor.open ? <CustomerDetailForm customer={editor.entity || null} admin={admin} onSaved={() => { editor.markListDirty(); editor.completeSave(); toastSuccess("Simpan Pelanggan", editor.entity ? "Pelanggan berhasil diperbarui." : "Pelanggan berhasil ditambahkan."); }} onDeleted={() => { editor.close({ force: true }); toastSuccess("Hapus Pelanggan", "Pelanggan berhasil dihapus."); }} /> : null}
     {editor.isListActive ? (
       <ModuleFrame
         title="Pelanggan"
@@ -128,7 +122,9 @@ export default function CustomersPage() {
         onQueryChange={setQuery}
         onRefresh={() => listQuery.refetch()}
         bulkActions={[]}
-        onCreate={admin ? () => navigate("/admin/users", { state: { createBuyer: true } }) : editor.create}
+        // Form upsert pelanggan dibuka di tab pelanggan itu sendiri.
+        // Jangan pernah mengalihkan ke halaman pengguna (bug redirect lama).
+        onCreate={editor.create}
         createLabel="Tambah Pelanggan"
         totalCount={total.totalCount}
         totalLabel={total.totalLabel}
@@ -168,5 +164,16 @@ export default function CustomersPage() {
         />
       </ModuleFrame>
     ) : null}
+
+    {/* Editor dirender sebagai saudara daftar (pola halaman produk) dan hanya
+        membuka dirinya saat tab create/detail aktif. Tidak ada navigasi ke
+        halaman pengguna dari sini. */}
+    <CustomerDetailForm
+      open={editor.open}
+      customer={editor.entity || null}
+      onClose={editor.close}
+      onSaved={() => { editor.markListDirty(); editor.completeSave(); toastSuccess("Simpan Pelanggan", editor.entity ? "Pelanggan berhasil diperbarui." : "Pelanggan berhasil ditambahkan."); }}
+      onDeleted={() => { editor.close({ force: true }); toastSuccess("Hapus Pelanggan", "Pelanggan berhasil dihapus."); }}
+    />
   </>;
 }

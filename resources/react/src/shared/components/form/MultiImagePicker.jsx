@@ -18,13 +18,18 @@ export const MultiImagePicker = memo(function MultiImagePicker({
   const [error, setError] = useState("");
 
   const uploadedUrlsRef = useRef(value || []);
+  // Sinkronkan pratinjau setiap kali ISI daftar berubah, bukan hanya saat
+  // jumlahnya berubah: membuka transaksi lain dengan jumlah bukti yang sama
+  // tetap harus menampilkan gambar milik transaksi tersebut.
+  const valueKey = (value || []).join("|");
+  const syncedKeyRef = useRef(valueKey);
 
   useEffect(() => {
-    if (value && value.length !== uploadedUrlsRef.current.length) {
-      uploadedUrlsRef.current = value || [];
-      setPreviews((value || []).map((url) => ({ url, uploaded: true })));
-    }
-  }, [value]);
+    if (valueKey === syncedKeyRef.current) return;
+    syncedKeyRef.current = valueKey;
+    uploadedUrlsRef.current = value || [];
+    setPreviews((value || []).map((url) => ({ url, uploaded: true })));
+  }, [valueKey, value]);
 
   const removePreview = (index, isUploaded) => {
     setPreviews((current) => {

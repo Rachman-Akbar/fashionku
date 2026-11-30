@@ -104,7 +104,9 @@ final class UserController extends Controller
                 $validated['firebase_uid'],
                 $validated['is_email_verified'],
                 $validated['role_ids'],
-                $validated['is_active']
+                $validated['is_active'],
+                // Plotting pelanggan hanya boleh dilakukan admin.
+                $validated['customer_id']
             );
 
             // Sensitive self-edits (biodata, email, avatar, password) must be

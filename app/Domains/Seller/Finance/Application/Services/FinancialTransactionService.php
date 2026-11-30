@@ -6,6 +6,7 @@ namespace App\Domains\Seller\Finance\Application\Services;
 
 use App\Domains\Seller\Finance\Domain\Repositories\FinancialTransactionRepositoryInterface;
 use App\Domains\Shared\Codes\Application\Services\CodePatternService;
+use App\Domains\Shared\Media\Application\Services\StoredImagePath;
 use App\Domains\Seller\Finance\Infrastructure\Persistence\Models\FinancialPaymentHistoryModel;
 use App\Domains\Seller\Finance\Infrastructure\Persistence\Models\FinancialTransactionModel;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -73,7 +74,7 @@ final class FinancialTransactionService
 
             $model->fill([
                 'order_id' => $orderId,
-                'user_id' => $data['user_id'] ?? null,
+                'user_id' => $data['user_id'] ?? ($model->exists ? $model->user_id : null),
                 'reference_number' => $model->reference_number ?: ($providedReference !== '' ? $providedReference : $this->referenceNumber($type)),
                 'type' => $type,
                 'category' => trim((string) ($data['category'] ?? '')) !== '' ? (string) $data['category'] : ($type === 'income' ? 'penjualan' : 'lainnya'),
@@ -84,9 +85,10 @@ final class FinancialTransactionService
                 'status' => $status,
                 'due_date' => $data['due_date'] ?? null,
                 'occurred_at' => $data['occurred_at'],
-                'settled_at' => $status === 'paid' ? now() : null,
+                'settled_at' => $status === 'paid' ? ($data['settled_at'] ?? now()) : null,
                 'is_active' => $data['is_active'] ?? true,
                 'metadata' => $data['metadata'] ?? null,
+                'proof_images' => $this->resolveProofImages($data, $model),
             ]);
 
             $saved = $this->repository->save($model);
@@ -101,6 +103,7 @@ final class FinancialTransactionService
                     'payment_method' => 'opening_balance',
                     'reference_number' => null,
                     'notes' => 'Pembayaran awal saat transaksi dibuat.',
+                    'proof_images' => $saved->proof_images,
                     'paid_at' => $saved->occurred_at ?? now(),
                 ]);
             }
@@ -143,6 +146,7 @@ final class FinancialTransactionService
                 'payment_method' => $paymentData['payment_method'] ?? 'manual',
                 'reference_number' => $paymentData['reference_number'] ?? null,
                 'notes' => $paymentData['notes'] ?? null,
+                'proof_images' => StoredImagePath::toStoragePaths($paymentData['proof_images'] ?? []),
                 'paid_at' => $paymentData['paid_at'] ?? now(),
             ]);
 
@@ -155,6 +159,22 @@ final class FinancialTransactionService
         $this->find($id);
 
         return FinancialPaymentHistoryModel::query()->where('financial_transaction_id', $id)->latest('paid_at')->get();
+    }
+
+    /**
+     * Bukti gambar transaksi selalu disimpan sebagai path relatif disk public.
+     * Bila permintaan tidak mengirim `proof_images` (mis. update dari jalur
+     * lama), gambar yang sudah ada dipertahankan.
+     *
+     * @return array<int, string>|null
+     */
+    private function resolveProofImages(array $data, FinancialTransactionModel $model): ?array
+    {
+        if (! array_key_exists('proof_images', $data)) {
+            return $model->exists ? $model->proof_images : null;
+        }
+
+        return StoredImagePath::toStoragePaths($data['proof_images'] ?? []);
     }
 
     public function delete(int $id): void

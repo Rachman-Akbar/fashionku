@@ -7,6 +7,7 @@ namespace App\Domains\Catalog\Promotion\Application\Excel;
 use App\Domains\Catalog\Promotion\Infrastructure\Persistence\Models\PromotionModel;
 use App\Domains\Shared\Excel\Application\Imports\BaseImport;
 use App\Domains\Shared\Excel\Application\Services\SheetImageExtractor;
+use App\Domains\Shared\Media\Application\Services\StoredImagePath;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -21,7 +22,6 @@ class PromotionImport extends BaseImport implements WithColumns, WithEvents
     protected string $uniqueKey = 'nama';
     protected bool $extractImages = true;
     protected string $imageStoragePath = 'promotions/imports';
-    protected string $mobileImageStoragePath = 'promotions/imports/mobile';
 
     protected array $relationMappings = [];
 
@@ -30,16 +30,14 @@ class PromotionImport extends BaseImport implements WithColumns, WithEvents
 
     public string $importMode = 'upsert';
 
-    private SheetImageExtractor $desktopImages;
-    private SheetImageExtractor $mobileImages;
+    private SheetImageExtractor $images;
     private ?string $workbookPath = null;
     private bool $imagesIndexed = false;
     private int $skippedCount = 0;
 
     public function __construct()
     {
-        $this->desktopImages = new SheetImageExtractor;
-        $this->mobileImages = new SheetImageExtractor;
+        $this->images = new SheetImageExtractor;
     }
 
     public function model(): string
@@ -76,15 +74,13 @@ class PromotionImport extends BaseImport implements WithColumns, WithEvents
     {
         return [
             'image_url' => ImageColumn::make('image_url'),
-            'mobile_image_url' => ImageColumn::make('mobile_image_url'),
         ];
     }
 
     public function setWorkbookPath(string $workbookPath): void
     {
         $this->workbookPath = $workbookPath;
-        $this->desktopImages->setWorkbookPath($workbookPath);
-        $this->mobileImages->setWorkbookPath($workbookPath);
+        $this->images->setWorkbookPath($workbookPath);
     }
 
     public function registerEvents(): array
@@ -114,8 +110,7 @@ class PromotionImport extends BaseImport implements WithColumns, WithEvents
         }
 
         $sheet = $this->spreadsheet->getSheet(0);
-        $this->desktopImages->indexColumn($sheet, 0);
-        $this->mobileImages->indexColumn($sheet, 1);
+        $this->images->indexColumn($sheet, 0);
         $this->imagesIndexed = true;
     }
 
@@ -140,11 +135,13 @@ class PromotionImport extends BaseImport implements WithColumns, WithEvents
     {
         return [
             'image_url' => 'nullable|string',
-            'mobile_image_url' => 'nullable|string',
             'nama' => 'required|string|max:150',
             'jenis_klik' => 'nullable|in:none,product,category,voucher,promotion,page,url',
-            // Excel mengirim sel angka sebagai int, jadi jangan paksa string.
-            'target_id' => 'nullable|numeric|min:0',
+            // Kode target (SKU produk, full_slug kategori, kode voucher, atau nama
+            // promosi). Kolom lama `target_id` tetap dibaca sebagai kode agar file
+            // ekspor lama tidak langsung gagal.
+            'target_kode' => 'nullable',
+            'target_id' => 'nullable',
             'target_url' => 'nullable|string|max:500',
             'urutan' => 'nullable|integer|min:0',
             'aktif' => 'nullable|in:ya,tidak,true,false,1,0',
@@ -163,10 +160,9 @@ class PromotionImport extends BaseImport implements WithColumns, WithEvents
             'click_action' => $data['jenis_klik'] ?? 'none',
             'target_id' => ! empty($data['target_id']) ? (int) $data['target_id'] : null,
             'target_url' => $data['target_url'] ?? null,
-            // image_url / mobile_image_url NOT NULL tanpa default → isi string
-            // kosong saat create, tetapi jangan timpa gambar lama saat update.
-            'image_url' => (string) ($data['image_url'] ?? ''),
-            'mobile_image_url' => (string) ($data['mobile_image_url'] ?? ''),
+            // image_url NOT NULL tanpa default → isi string kosong saat create,
+            // tetapi jangan timpa gambar lama saat update.
+            'image_url' => (string) (StoredImagePath::toStoragePath($data['image_url'] ?? '') ?? ''),
             'sort_order' => (int) ($data['urutan'] ?? 0),
             'is_active' => $this->parseBoolean($data['aktif'] ?? true),
             'created_by' => auth()->id(),
@@ -215,26 +211,19 @@ class PromotionImport extends BaseImport implements WithColumns, WithEvents
                         continue;
                     }
 
+                    $data['target_id'] = $this->resolveTargetCode($data);
                     $payload = $this->preparePayload($data, $existing);
                     $this->validateTarget($payload);
 
-                    $imagePath = $this->resolveImage($rowNumber, $data, 'image_url', $this->desktopImages, 0, true);
+                    $imagePath = $this->resolveImage($rowNumber, $data, 'image_url', $this->images, true);
                     if ($imagePath !== null) {
                         $payload['image_url'] = $imagePath;
-                    }
-
-                    $mobileImagePath = $this->resolveImage($rowNumber, $data, 'mobile_image_url', $this->mobileImages, 1, false);
-                    if ($mobileImagePath !== null) {
-                        $payload['mobile_image_url'] = $mobileImagePath;
                     }
 
                     if ($existing) {
                         // Jangan hapus gambar yang sudah ada kalau sel Excel kosong.
                         if ($payload['image_url'] === '') {
                             unset($payload['image_url']);
-                        }
-                        if ($payload['mobile_image_url'] === '') {
-                            unset($payload['mobile_image_url']);
                         }
 
                         $existing->update($payload);
@@ -271,7 +260,6 @@ class PromotionImport extends BaseImport implements WithColumns, WithEvents
         array $data,
         string $field,
         SheetImageExtractor $images,
-        int $columnIndex,
         bool $allowRowFallback,
     ): ?string {
         if (! $this->extractImages) {
@@ -284,9 +272,8 @@ class PromotionImport extends BaseImport implements WithColumns, WithEvents
         if ($source !== null) {
             try {
                 $contents = $images->contentsFromEmbedded($source, $rowNumber, is_string($source));
-                $directory = $columnIndex === 0 ? $this->imageStoragePath : $this->mobileImageStoragePath;
 
-                return $images->store($contents, $directory, $rowNumber);
+                return $images->store($contents, $this->imageStoragePath, $rowNumber);
             } catch (\Throwable $exception) {
                 Log::warning("Promotion {$field} image row {$rowNumber}: ".$exception->getMessage());
 
@@ -306,7 +293,72 @@ class PromotionImport extends BaseImport implements WithColumns, WithEvents
             return null;
         }
 
-        return $cellValue;
+        // Normalisasi URL absolut (/storage/...) hasil export menjadi path
+        // relatif disk `public` agar konsisten dengan data dari form.
+        return (string) (StoredImagePath::toStoragePath($cellValue) ?? $cellValue);
+    }
+
+    /**
+     * Terjemahkan kode target yang dikenal admin menjadi ID internal:
+     * - product   : SKU varian produk
+     * - category  : full_slug kategori
+     * - voucher   : kode voucher
+     * - promotion : nama promosi target
+     */
+    private function resolveTargetCode(array $data): ?int
+    {
+        $action = (string) ($data['jenis_klik'] ?? 'none');
+
+        if (! in_array($action, ['product', 'category', 'voucher', 'promotion'], true)) {
+            return null;
+        }
+
+        $code = trim((string) ($data['target_kode'] ?? $data['target_id'] ?? ''));
+
+        if ($code === '') {
+            throw new \InvalidArgumentException(match ($action) {
+                'product' => 'SKU produk target wajib diisi.',
+                'category' => 'Kode kategori target wajib diisi.',
+                'voucher' => 'Kode voucher target wajib diisi.',
+                default => 'Nama promosi target wajib diisi.',
+            });
+        }
+
+        $normalized = mb_strtolower($code);
+
+        $id = match ($action) {
+            'product' => DB::table('product_variants as variant')
+                ->join('products as product', 'product.id', '=', 'variant.product_id')
+                ->whereRaw('LOWER(TRIM(variant.sku)) = ?', [$normalized])
+                ->where('product.is_active', true)
+                ->whereNull('product.deleted_at')
+                ->value('product.id'),
+            'category' => DB::table('categories')
+                ->whereRaw('LOWER(TRIM(full_slug)) = ?', [$normalized])
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->value('id'),
+            'voucher' => DB::table('vouchers')
+                ->whereRaw('LOWER(TRIM(code)) = ?', [$normalized])
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->value('id'),
+            'promotion' => DB::table('promotions')
+                ->whereRaw('LOWER(TRIM(name)) = ?', [$normalized])
+                ->whereNull('deleted_at')
+                ->value('id'),
+        };
+
+        if (! $id) {
+            throw new \InvalidArgumentException(match ($action) {
+                'product' => "SKU produk '{$code}' tidak ditemukan atau produk tidak aktif.",
+                'category' => "Kode kategori '{$code}' tidak ditemukan atau kategori tidak aktif.",
+                'voucher' => "Kode voucher '{$code}' tidak ditemukan atau voucher tidak aktif.",
+                default => "Nama promosi '{$code}' tidak ditemukan.",
+            });
+        }
+
+        return (int) $id;
     }
 
     private function validateTarget(array $payload): void
@@ -356,6 +408,10 @@ class PromotionImport extends BaseImport implements WithColumns, WithEvents
             throw new \InvalidArgumentException('Halaman target wajib berupa path internal, contoh /promotions.');
         }
 
+        if ($action === 'page' && $this->isOperatorPath($targetUrl)) {
+            throw new \InvalidArgumentException('Halaman target harus halaman marketplace pembeli, bukan halaman admin/seller.');
+        }
+
         if ($action === 'url' && $targetUrl === '') {
             throw new \InvalidArgumentException('URL target wajib diisi.');
         }
@@ -363,10 +419,21 @@ class PromotionImport extends BaseImport implements WithColumns, WithEvents
         if ($action === 'url' && ! $this->isInternalPath($targetUrl) && filter_var($targetUrl, FILTER_VALIDATE_URL) === false) {
             throw new \InvalidArgumentException('URL target harus berupa URL lengkap atau path internal.');
         }
+
+        if ($action === 'url' && $this->isInternalPath($targetUrl) && $this->isOperatorPath($targetUrl)) {
+            throw new \InvalidArgumentException('URL target harus halaman marketplace pembeli, bukan halaman admin/seller.');
+        }
     }
 
     private function isInternalPath(string $value): bool
     {
         return $value !== '' && str_starts_with($value, '/') && ! str_starts_with($value, '//');
+    }
+
+    private function isOperatorPath(string $value): bool
+    {
+        $path = '/'.ltrim(strtolower((string) parse_url($value, PHP_URL_PATH)), '/');
+
+        return $path === '/admin' || str_starts_with($path, '/admin/') || $path === '/seller' || str_starts_with($path, '/seller/');
     }
 }

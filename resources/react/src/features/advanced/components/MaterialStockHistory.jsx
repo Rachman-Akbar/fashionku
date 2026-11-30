@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/features/auth/context/AuthContext";
 import { useRawMaterialMovements } from "@/features/advanced/services/advancedMarketplaceService";
 
 const MOVEMENT_LABELS = {
@@ -15,6 +16,8 @@ function number(value, digits = 4) {
 
 export function MaterialStockHistory({ materialId }) {
   const navigate = useNavigate();
+  const { activeRole } = useAuth();
+  const stockPageHref = activeRole === "admin" ? "/admin/stock" : "/seller/stock";
   const movements = useRawMaterialMovements({ per_page: 100, ...(materialId ? { raw_material_id: materialId } : {}) });
 
   const rows = useMemo(() => {
@@ -37,12 +40,13 @@ export function MaterialStockHistory({ materialId }) {
 
   const goToDetail = (row) => {
     // Jika pergerakan terkait penjualan/order, buka halaman detail order
-    if (row.reference_type === "order" || row.reference_type === "sale" || row.reference_type === "penjualan") {
-      navigate(`/orders/${row.reference_number || ""}`);
+    const ref = row.reference_number;
+    if ((row.reference_type === "order" || row.reference_type === "sale" || row.reference_type === "penjualan") && ref) {
+      navigate(`/orders/${ref}`);
       return;
     }
     // Jika terkait stok, buka halaman stok
-    navigate(`/admin/stock`);
+    navigate(stockPageHref);
   };
 
   return (

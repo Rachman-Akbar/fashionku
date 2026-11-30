@@ -58,6 +58,11 @@ final class UpdateUserRequest extends FormRequest
             'message' => ['nullable', 'string', 'max:1000'],
             'verification_code' => ['sometimes', 'string', 'digits:6'],
             'role' => ['sometimes', 'string', Rule::in(self::ROLE_NAMES)],
+            'kode_pelanggan' => ['sometimes', 'nullable', 'string', 'max:100'],
+            // Plotting data pelanggan: pilih baris pelanggan (dropdown) untuk
+            // ditautkan ke akun user ini.
+            'customer_id' => ['sometimes', 'nullable', 'integer', Rule::exists('seller_customers', 'id')],
+            'catatan_pelanggan' => ['sometimes', 'nullable', 'string'],
             'role_ids' => ['nullable', 'array'],
             'role_ids.*' => [
                 'integer',

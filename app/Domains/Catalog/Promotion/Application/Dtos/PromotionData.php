@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domains\Catalog\Promotion\Application\Dtos;
 
+use App\Domains\Shared\Media\Application\Services\StoredImagePath;
+
 final class PromotionData
 {
     public function __construct(
@@ -27,7 +29,9 @@ final class PromotionData
         return new self(
             id: isset($data['id']) ? (int) $data['id'] : null,
             name: trim((string) preg_replace('/\s+/u', ' ', (string) ($data['name'] ?? ''))),
-            imageUrl: trim((string) ($data['image_url'] ?? '')),
+            // UI mengirim URL absolut (/storage/...); simpan path relatif agar
+            // export Excel bisa menyematkan file dan data tidak terikat host.
+            imageUrl: (string) (StoredImagePath::toStoragePath($data['image_url'] ?? '') ?? ''),
             mobileImageUrl: self::nullableString($data['mobile_image_url'] ?? null),
             clickAction: (string) ($data['click_action'] ?? 'none'),
             targetId: isset($data['target_id']) && $data['target_id'] !== null ? (int) $data['target_id'] : null,

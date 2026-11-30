@@ -61,6 +61,9 @@ function serialize(values) {
     usage_limit: Number(values.usageLimit || 0),
     usage_limit_per_user: Number(values.usageLimitPerUser || 0),
     is_active: values.isActive ? 1 : 0,
+    // Picker mengunggah gambar lebih dulu, jadi backend menerima URL/path-nya.
+    image_url: String(values.imageUrl || "").trim(),
+    remove_image: values.imageUrl ? 0 : 1,
   };
 
   Object.entries(entries).forEach(([key, value]) => formData.append(key, String(value)));
@@ -71,7 +74,6 @@ function serialize(values) {
     .map((id) => Number(id))
     .filter((id) => Number.isFinite(id) && id > 0)
     .forEach((id) => formData.append("product_ids[]", String(id)));
-  if (values.imageFile) formData.append("image", values.imageFile);
   return formData;
 }
 

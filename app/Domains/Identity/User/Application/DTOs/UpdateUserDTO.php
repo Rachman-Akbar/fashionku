@@ -16,6 +16,9 @@ final class UpdateUserDTO
         public ?array $roleIds = null,
         public ?bool $isActive = null,
         public bool $hasAvatar = false,
+        public ?string $kodePelanggan = null,
+        public ?string $catatanPelanggan = null,
+        public ?int $customerId = null,
     ) {}
 
     public static function fromArray(array $data): self
@@ -37,6 +40,9 @@ final class UpdateUserDTO
                 ? (bool) $data['is_active']
                 : null,
             hasAvatar: $hasAvatar,
+            kodePelanggan: $data['kode_pelanggan'] ?? null,
+            catatanPelanggan: $data['catatan_pelanggan'] ?? null,
+            customerId: isset($data['customer_id']) && $data['customer_id'] !== '' ? (int) $data['customer_id'] : null,
         );
     }
 }

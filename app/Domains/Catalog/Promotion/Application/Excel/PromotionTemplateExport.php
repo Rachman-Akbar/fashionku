@@ -21,10 +21,9 @@ class PromotionTemplateExport extends BaseTemplateExport
     {
         return [
             'image_url',
-            'mobile_image_url',
             'nama',
             'jenis_klik',
-            'target_id',
+            'target_kode',
             'target_url',
             'urutan',
             'aktif',
@@ -36,26 +35,23 @@ class PromotionTemplateExport extends BaseTemplateExport
         return [
             [
                 '',
-                '',
                 'promo akhir tahun',
                 'product',
-                '1',
+                'SKU-CONTOH-001',
                 '',
                 1,
                 'ya',
             ],
             [
                 '',
-                '',
                 'banner kategori pakaian',
                 'category',
-                '2',
+                'pria',
                 '',
                 2,
                 'ya',
             ],
             [
-                '',
                 '',
                 'iklan url',
                 'url',
@@ -66,16 +62,14 @@ class PromotionTemplateExport extends BaseTemplateExport
             ],
             [
                 '',
-                '',
                 'promo voucher gratis ongkir',
                 'voucher',
-                '1',
+                'VOUCHER10',
                 '',
                 4,
                 'ya',
             ],
             [
-                '',
                 '',
                 'lihat semua promosi',
                 'page',
@@ -90,12 +84,11 @@ class PromotionTemplateExport extends BaseTemplateExport
     public function getColumnDescriptions(): array
     {
         return [
-            ['image_url', 'Opsional', 'Gambar', 'Gambar desktop promosi disematkan di dalam sel ini.'],
-            ['mobile_image_url', 'Opsional', 'Gambar', 'Gambar mobile promosi disematkan di dalam sel ini.'],
+            ['image_url', 'Opsional', 'Gambar', 'Gambar promosi disematkan di dalam sel ini (dipakai untuk desktop dan mobile).'],
             ['nama', 'Wajib', 'Teks (lowercase)', 'Nama promosi. WAJIB lowercase. Contoh: promo akhir tahun. Sistem otomatis lowercase.'],
-            ['jenis_klik', 'Opsional', 'Enum: none/product/category/voucher/promotion/page/url', 'Aksi saat diklik: none=tidak ada aksi, product=ke produk, category=ke kategori, voucher=ke voucher, promotion=ke promosi lain, page=ke halaman marketplace internal, url=ke URL bebas. Semua target product/category/voucher/promotion memakai target_id.'],
-            ['target_id', 'Opsional', 'Angka', 'ID target untuk jenis_klik product/category/voucher/promotion. Contoh: 1.'],
-            ['target_url', 'Opsional', 'URL / path', 'Wajib untuk jenis_klik=url atau page. Untuk page gunakan path internal seperti /promotions, /promotions?tab=voucher, /category/pria. Untuk url boleh https://... atau path internal.'],
+            ['jenis_klik', 'Opsional', 'Enum: none/product/category/voucher/promotion/page/url', 'Aksi saat diklik: none=tidak ada aksi, product=ke produk, category=ke kategori, voucher=ke voucher, promotion=ke promosi lain, page=ke halaman marketplace internal, url=ke URL bebas. Semua target product/category/voucher/promotion memakai target_kode.'],
+            ['target_kode', 'Opsional', 'SKU / kode / nama', 'Kode target, bukan ID. product=SKU varian produk (contoh: SKU-CONTOH-001), category=full_slug kategori (contoh: pria), voucher=kode voucher (contoh: VOUCHER10), promotion=nama promosi target.'],
+            ['target_url', 'Opsional', 'URL / path', 'Wajib untuk jenis_klik=url atau page. Untuk page gunakan halaman marketplace pembeli seperti /promotions, /promotions?tab=voucher, /cart?tab=order, /profile/vouchers, /category/pria. Untuk url boleh https://... atau path internal. Halaman /admin dan /seller tidak diizinkan. Cara mendapat URL: buka halaman di browser, lalu salin path dari address bar.'],
             ['urutan', 'Opsional', 'Angka', 'Urutan tampil. Default: 0.'],
             ['aktif', 'Opsional', 'ya/tidak', 'Status aktif. Default: ya.'],
         ];

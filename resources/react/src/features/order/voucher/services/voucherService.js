@@ -116,6 +116,11 @@ export async function getMyVouchers() {
   return unwrapCollection(response.data).map(normalizeMyVoucher);
 }
 
+export async function claimGameReward() {
+  const response = await apiClient.post("/api/v1/order/vouchers/game/reward");
+  return normalizeMyVoucher(unwrapApiData(response.data) || {});
+}
+
 export function useMyVouchers(options = {}) {
   return useQuery({
     queryKey: voucherKeys.mine(),

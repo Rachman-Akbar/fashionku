@@ -2,11 +2,13 @@ import { memo } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   BellRing,
+  Gamepad2,
   LifeBuoy,
   MessageSquare,
   Moon,
   Palette,
   Sun,
+  TicketPercent,
   UserRound,
   WalletCards,
 } from "lucide-react";
@@ -23,6 +25,8 @@ const NAV_ITEMS = [
   { href: "/profile", label: "Biodata", icon: UserRound },
   { href: "/profile/chat", label: "Chat", icon: MessageSquare },
   { href: "/profile/notifications", label: "Notifikasi", icon: BellRing },
+  { href: "/profile/vouchers", label: "Voucher Saya", icon: TicketPercent },
+  { href: "/profile/game", label: "Game Match", icon: Gamepad2 },
   { href: "/profile/payments", label: "Pembayaran", icon: WalletCards },
   { href: "/profile/appearance", label: "Tampilan", icon: Palette },
   { href: "/profile/help", label: "Pusat Bantuan", icon: LifeBuoy },

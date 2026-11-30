@@ -30,6 +30,7 @@ class StockTemplateExport extends BaseTemplateExport
             'stok_preorder',
             'stok_minimum',
             'alasan_penyesuaian',
+            'gambar',
         ];
     }
 
@@ -46,6 +47,7 @@ class StockTemplateExport extends BaseTemplateExport
                 0,
                 10,
                 'Restock mingguan',
+                'https://toko.example.com/storage/products/kaos-m.jpg',
             ],
             [
                 'PRD-001-L',
@@ -57,6 +59,7 @@ class StockTemplateExport extends BaseTemplateExport
                 0,
                 10,
                 'Restock mingguan',
+                'https://toko.example.com/storage/products/kaos-l.jpg',
             ],
             [
                 'PRD-002-32',
@@ -68,6 +71,7 @@ class StockTemplateExport extends BaseTemplateExport
                 5,
                 5,
                 'Penyesuaian stok fisik',
+                'storage/products/jeans-32.jpg',
             ],
         ];
     }
@@ -84,12 +88,13 @@ class StockTemplateExport extends BaseTemplateExport
             ['stok_preorder', 'Opsional', 'Angka', 'Stok untuk pre-order. Default: 0.'],
             ['stok_minimum', 'Opsional', 'Angka', 'Stok minimum untuk peringatan restock. Default: 0.'],
             ['alasan_penyesuaian', 'Opsional', 'Teks', 'Catatan alasan penyesuaian stok. Contoh: Restock mingguan, Stok opname.'],
+            ['gambar', 'Opsional', 'Gambar / URL', 'Tempel gambar ke sel atau isi URL/path gambar produk. Gambar akan disimpan sebagai thumbnail produk saat diimpor.'],
         ];
     }
 
     public function getImageColumnIndex(): int
     {
-        return -1;
+        return 9;
     }
 
     public function getExampleImagePath(): ?string

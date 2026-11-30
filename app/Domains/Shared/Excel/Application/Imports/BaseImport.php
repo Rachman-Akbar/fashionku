@@ -158,6 +158,15 @@ abstract class BaseImport implements ToCollection, WithHeadingRow, WithValidatio
     abstract protected function getDatabaseKeyColumn(): string;
 
     /**
+     * Akses publik untuk pratinjau import (ExcelController) yang perlu tahu
+     * apakah kunci unik suatu baris sudah ada di database.
+     */
+    public function existingForKey(string $uniqueValue): mixed
+    {
+        return $this->findExisting($uniqueValue);
+    }
+
+    /**
      * Akses publik untuk controller (bulk delete / export terpilih):
      * getDatabaseKeyColumn() sendiri protected agar tidak jadi bagian API
      * importer.

@@ -31,6 +31,10 @@ final class FinancialTransactionRequest extends FormRequest
             'occurred_at' => ['required', 'date'],
             'is_active' => ['nullable', 'boolean'],
             'metadata' => ['nullable', 'array'],
+            // Bukti transparansi: maksimal 5 gambar (URL hasil unggahan atau
+            // path storage). Disimpan sebagai daftar path relatif.
+            'proof_images' => ['nullable', 'array', 'max:5'],
+            'proof_images.*' => ['nullable', 'string', 'max:2048'],
         ];
     }
 }

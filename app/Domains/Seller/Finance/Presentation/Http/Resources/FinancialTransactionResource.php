@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Seller\Finance\Presentation\Http\Resources;
 
+use App\Domains\Shared\Media\Application\Services\StoredImagePath;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -11,12 +12,18 @@ final class FinancialTransactionResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $proofImages = StoredImagePath::toPublicUrls($this->proof_images);
+        // Pihak kedua bisa berasal dari relasi pengguna atau, untuk data hasil
+        // import, dari metadata yang tidak berhasil dicocokkan ke pengguna.
+        $counterpartyName = $this->counterparty?->name
+            ?? (is_array($this->metadata) ? ($this->metadata['counterparty_name'] ?? null) : null);
+
         return [
             'id' => $this->id,
             'order_id' => $this->order_id,
             'order_number' => $this->order?->order_number,
             'user_id' => $this->user_id,
-            'counterparty_name' => $this->counterparty?->name,
+            'counterparty_name' => $counterpartyName,
             'counterparty_email' => $this->counterparty?->email,
             'reference_number' => $this->reference_number,
             'type' => $this->type,
@@ -32,6 +39,9 @@ final class FinancialTransactionResource extends JsonResource
             'settled_at' => $this->settled_at?->toIso8601String(),
             'is_active' => (bool) $this->is_active,
             'metadata' => $this->metadata,
+            // Bukti transparansi (nota/transfer) sebagai URL siap tampil.
+            'proof_images' => $proofImages,
+            'proof_image_count' => count($proofImages),
             'created_by_user' => $this->auditName($this->created_by, $this->creator?->name),
             'updated_by_user' => $this->auditName($this->updated_by, $this->updater?->name),
             'created_at' => $this->created_at?->toIso8601String(),

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiClient, getApiMessage, unwrapApiData } from "@/core/utils/apiClient";
+import { apiClient, getApiMessage, unwrapApiData, unwrapCollection } from "@/core/utils/apiClient";
+import { downloadBlob } from "@/shared/excel/excelService";
 import { toastError, toastSuccess } from "@/shared/utils/userFeedback";
 
 const BASE_URL = "/api/v1/seller/schedules";
@@ -7,6 +8,7 @@ const BASE_URL = "/api/v1/seller/schedules";
 const keys = {
   all: ["admin", "schedules"],
   list: (params = {}) => ["admin", "schedules", "list", params],
+  assignees: ["admin", "schedules", "assignees"],
 };
 
 function normalizeSchedule(row = {}) {
@@ -26,9 +28,14 @@ function normalizeSchedule(row = {}) {
     isCompleted: Boolean(row.is_completed ?? row.isCompleted),
     capacity: Number(row.capacity ?? 1),
     assignee: row.assignee || "",
+    assignedTo: row.assigned_to || "",
+    assignedToName: row.assigned_to_name || row.assignee || "",
+    imageUrl: row.image_url || "",
     label: row.label || "",
     position: Number(row.position ?? 0),
     recurrence: row.recurrence || "none",
+    recurrenceInterval: Number(row.recurrence_interval ?? 1),
+    recurrenceUntil: row.recurrence_until ? String(row.recurrence_until).slice(0, 10) : "",
     metadata: row.metadata && typeof row.metadata === "object" ? row.metadata : (typeof row.metadata === "string" ? (() => { try { return JSON.parse(row.metadata); } catch { return null; } })() : null),
     raw: row,
   };
@@ -64,6 +71,34 @@ export async function updateSchedule(id, values) {
 export async function removeSchedule(id) {
   await apiClient.delete(`${BASE_URL}/${id}`);
   return id;
+}
+
+export async function listScheduleAssignees() {
+  const response = await apiClient.get(`${BASE_URL}/assignees`);
+  return unwrapCollection(response.data).map((row) => ({
+    id: String(row.id),
+    name: row.name || row.email || "-",
+    email: row.email || "",
+    roles: Array.isArray(row.roles) ? row.roles : [],
+  }));
+}
+
+export async function downloadScheduleCalendarImage(month) {
+  const response = await apiClient.get(`${BASE_URL}/calendar-image`, {
+    params: { month },
+    responseType: "blob",
+    headers: { Accept: "image/png" },
+  });
+  downloadBlob(new Blob([response.data], { type: "image/png" }), `jadwal-${month}.png`);
+  return `jadwal-${month}.png`;
+}
+
+export function useScheduleAssignees() {
+  return useQuery({
+    queryKey: keys.assignees,
+    queryFn: listScheduleAssignees,
+    staleTime: 60000,
+  });
 }
 
 export function useSchedules(params = {}) {

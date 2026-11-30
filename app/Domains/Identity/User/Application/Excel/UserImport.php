@@ -4,34 +4,51 @@ declare(strict_types=1);
 
 namespace App\Domains\Identity\User\Application\Excel;
 
-use App\Domains\Identity\User\Domain\Entities\User;
 use App\Domains\Identity\User\Domain\Entities\Role;
-use App\Domains\Shared\Excel\Application\Exports\BaseExport;
+use App\Domains\Identity\User\Domain\Entities\User;
+use App\Domains\Seller\Customers\Application\Services\CustomerRecordProvisioner;
 use App\Domains\Shared\Excel\Application\Imports\BaseImport;
-use App\Domains\Shared\Excel\Application\Templates\BaseTemplateExport;
+use App\Domains\Shared\Excel\Application\Imports\Concerns\ImportsSheetImages;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Maatwebsite\Excel\Concerns\Importable;
+use Maatwebsite\Excel\Concerns\WithColumns;
+use Maatwebsite\Excel\Concerns\WithEvents;
 
-class UserImport extends BaseImport
+/**
+ * Import pengguna.
+ *
+ * Relasi user ↔ pelanggan mengikuti aturan berikut (email = kunci relasi):
+ *  - role admin  : TIDAK membuat data pelanggan; data pelanggan lama (bila ada)
+ *                  ikut dilepas,
+ *  - role buyer  : otomatis membuat/memperbarui data pelanggan (kode, catatan,
+ *                  telepon, alamat),
+ *  - email sudah terdaftar sebagai buyer → baris pelanggan diperbarui,
+ *  - email sudah terdaftar sebagai pelanggan mandiri → ditautkan.
+ */
+class UserImport extends BaseImport implements WithColumns, WithEvents
 {
-    use \Maatwebsite\Excel\Concerns\Importable;
+    use Importable;
+    use ImportsSheetImages;
 
     protected string $modelClass = User::class;
+
     protected string $uniqueKey = 'email';
+
     protected bool $extractImages = true;
+
     protected int $imageColumnIndex = 0;
+
     protected string $imagePathColumn = 'avatar';
+
     protected string $imageStoragePath = 'users/imports';
 
-    protected array $relationMappings = [
-        'role' => [
-            'model' => Role::class,
-            'search_column' => 'name',
-            'target_column' => 'role_id', // This is handled separately via pivot
-            'target_key' => 'id',
-            'create_missing' => true,
-        ],
-    ];
+    /** Mode import dari UI: create, update, upsert (default), skip. */
+    public string $importMode = 'upsert';
+
+    private int $skippedCount = 0;
 
     public function model(): string
     {
@@ -53,13 +70,16 @@ class UserImport extends BaseImport
         return [
             'avatar' => 'nullable',
             'nama' => 'required|string|max:255',
-            'email' => 'required|email|max:255|unique:users,email',
+            'email' => 'required|email|max:255',
             'telepon' => 'nullable|string|max:20',
+            'alamat' => 'nullable|string|max:1000',
             'username' => 'nullable|string|max:255',
-            'role' => 'nullable|string|max:255',
+            'role' => 'nullable|string|max:50',
+            'kode_pelanggan' => 'nullable|string|max:100',
+            'catatan_pelanggan' => 'nullable|string|max:1000',
             'status_aktif' => 'nullable|in:ya,tidak,true,false,1,0',
             'email_verified' => 'nullable|in:ya,tidak,true,false,1,0',
-            'catatan' => 'nullable|string',
+            'catatan' => 'nullable|string|max:1000',
         ];
     }
 
@@ -80,179 +100,176 @@ class UserImport extends BaseImport
         return $errors;
     }
 
-    protected function preparePayload(array $data, $existing = null): array
+    protected function findExisting(string $uniqueValue)
     {
-        $payload = [
-            'name' => $data['nama'] ?? '',
-            'email' => strtolower(trim($data['email'] ?? '')),
-            'phone' => $data['telepon'] ?? '',
-            'is_active' => $this->parseBoolean($data['status_aktif'] ?? true),
-            'is_email_verified' => $this->parseBoolean($data['email_verified'] ?? false),
-            'has_set_password' => false,
-            'created_by' => auth()->id(),
-            'updated_by' => auth()->id(),
-        ];
-
-        if ($existing) {
-            unset($payload['has_set_password']);
-        }
-
-        return $payload;
+        return User::withTrashed()
+            ->whereRaw('LOWER(email) = ?', [Str::lower(trim($uniqueValue))])
+            ->first();
     }
 
-    protected function parseBoolean(mixed $value): bool
+    public function getSkippedCount(): int
     {
-        if (is_bool($value)) {
-            return $value;
-        }
-        $value = strtolower(trim((string) $value));
-        return in_array($value, ['ya', 'true', '1', 'yes'], true);
+        return $this->skippedCount;
     }
 
     public function collection(Collection $rows): void
     {
-        DB::transaction(function () use ($rows) {
-            foreach ($rows as $index => $row) {
-                $rowNumber = $index + 2;
+        $provisioner = app(CustomerRecordProvisioner::class);
 
-                try {
-                    $data = $row->toArray();
-                    $data = $this->normalizeData($data);
+        foreach ($rows as $index => $row) {
+            $rowNumber = $index + 2;
 
-                    $uniqueValue = $this->getUniqueValue($data);
-                    if (! $uniqueValue) {
-                        throw new \InvalidArgumentException("Email wajib diisi");
-                    }
+            DB::beginTransaction();
 
-                    $existing = $this->findExisting($uniqueValue);
+            try {
+                $data = $this->normalizeData($row->toArray());
+                $email = Str::lower(trim((string) ($data['email'] ?? '')));
 
-                    $payload = $this->preparePayload($data, $existing);
-
-                    if ($this->extractImages) {
-                        $this->extractAndSaveImage($rowNumber, $payload);
-                    }
-
-                    $roleName = $data['role'] ?? null;
-
-                    if ($existing) {
-                        $existing->update($payload);
-                        $userId = $existing->id;
-                    } else {
-                        $user = User::create($payload);
-                        $userId = $user->id;
-                    }
-
-                    // Handle role assignment
-                    $roleName = strtolower(trim((string) ($roleName ?: 'buyer')));
-                    $roleName = $roleName === 'seller' ? 'admin' : $roleName;
-
-                    if (! in_array($roleName, ['admin', 'buyer'], true)) {
-                        throw new \InvalidArgumentException("Role {$roleName} tidak didukung; gunakan admin atau buyer.");
-                    }
-
-                    $role = Role::whereRaw('LOWER(TRIM(name)) = ?', [$roleName])->first();
-
-                    if (! $role && config('excel.import.create_missing_roles', true)) {
-                        $role = Role::create([
-                            'name' => $roleName,
-                            'guard_name' => 'web',
-                            'is_active' => true,
-                            'created_by' => auth()->id(),
-                            'updated_by' => auth()->id(),
-                        ]);
-                    }
-
-                    if ($role) {
-                        DB::table('user_roles')->updateOrInsert(
-                            ['user_id' => $userId, 'role_id' => $role->id],
-                            ['created_at' => now(), 'updated_at' => now()]
-                        );
-                    }
-
-                    $this->importedCount++;
-                } catch (\Throwable $e) {
-                    $this->failedCount++;
-                    $this->errors[] = [
-                        'row' => $rowNumber,
-                        'data' => $row->toArray(),
-                        'error' => $e->getMessage(),
-                    ];
-                    \Illuminate\Support\Facades\Log::error("User import error at row {$rowNumber}: " . $e->getMessage());
+                if ($email === '') {
+                    throw new \InvalidArgumentException('Email wajib diisi.');
                 }
+
+                $roleName = $this->resolveRoleName($data['role'] ?? null);
+                $existing = $this->findExisting($email);
+
+                if ($existing !== null && $this->importMode === 'create') {
+                    $this->skippedCount++;
+                    DB::rollBack();
+
+                    continue;
+                }
+
+                if ($existing === null && $this->importMode === 'update') {
+                    $this->skippedCount++;
+                    DB::rollBack();
+
+                    continue;
+                }
+
+                $payload = [
+                    'name' => trim((string) ($data['nama'] ?? '')),
+                    'email' => $email,
+                    'is_active' => $this->parseBoolean($data['status_aktif'] ?? true),
+                    'is_email_verified' => $this->parseBoolean($data['email_verified'] ?? false),
+                    'updated_by' => auth()->id(),
+                ];
+
+                $avatar = trim((string) ($data['avatar'] ?? ''));
+                if ($avatar !== '') {
+                    $payload['avatar'] = $avatar;
+                }
+
+                $this->extractAndSaveImage($rowNumber, $payload);
+
+                if ($existing !== null && $this->importMode !== 'skip') {
+                    if ($existing->trashed()) {
+                        $existing->restore();
+                    }
+
+                    $existing->forceFill($payload)->save();
+                    $user = $existing->refresh();
+                } elseif ($existing !== null) {
+                    $user = $existing;
+                } else {
+                    $user = new User;
+                    $user->id = (string) Str::uuid();
+                    $user->forceFill([
+                        ...$payload,
+                        'password' => null,
+                        'has_set_password' => false,
+                        'created_by' => auth()->id(),
+                    ])->save();
+                }
+
+                $this->syncRole($user, $roleName);
+
+                if ($roleName === 'buyer') {
+                    $provisioner->ensureForBuyer(
+                        (string) $user->id,
+                        (string) $user->name,
+                        trim((string) ($data['kode_pelanggan'] ?? '')) ?: null,
+                        $data['catatan_pelanggan'] ?? $data['catatan'] ?? null,
+                        [
+                            'phone_number' => $this->nullableString($data['telepon'] ?? null),
+                            'address' => $this->nullableString($data['alamat'] ?? null),
+                            'avatar' => $this->nullableString($payload['avatar'] ?? null),
+                        ],
+                    );
+                } else {
+                    // User non-buyer tidak boleh memiliki data pelanggan.
+                    $provisioner->forgetForNonBuyer((string) $user->id);
+                }
+
+                DB::commit();
+                $this->importedCount++;
+            } catch (\Throwable $e) {
+                DB::rollBack();
+                $this->failedCount++;
+                $this->errors[] = [
+                    'row' => $rowNumber,
+                    'data' => $row->toArray(),
+                    'error' => $e->getMessage(),
+                ];
+                Log::error("User import error at row {$rowNumber}: ".$e->getMessage());
             }
-        });
-    }
-
-    protected function extractAndSaveImage(int $rowNumber, array &$payload): void
-    {
-        if (! isset($this->spreadsheet)) {
-            return;
-        }
-
-        $sheet = $this->spreadsheet->getActiveSheet();
-        $coordinate = $this->getColumnLetter($this->imageColumnIndex) . $rowNumber;
-        $drawings = $sheet->getDrawingCollection();
-
-        foreach ($drawings as $drawing) {
-            if ($drawing->getCoordinates() === $coordinate) {
-                $imagePath = $this->saveDrawing($drawing, $rowNumber);
-                if ($imagePath) {
-                    $payload['avatar'] = $imagePath;
-                }
-                break;
-            }
         }
     }
 
-    protected function saveDrawing($drawing, int $rowNumber): ?string
+    /**
+     * Role yang diizinkan: buyer (default) atau admin. Nilai lama "seller"
+     * dipromosikan menjadi admin.
+     */
+    private function resolveRoleName(mixed $value): string
     {
-        try {
-            $extension = $this->getExtension($drawing);
-            $filename = 'user_import_' . $rowNumber . '_' . time() . '.' . $extension;
-            $path = $this->imageStoragePath . '/' . $filename;
+        $role = Str::lower(trim((string) ($value ?? '')));
+        $role = $role === '' ? 'buyer' : $role;
+        $role = $role === 'seller' ? 'admin' : $role;
 
-            if ($drawing instanceof \PhpOffice\PhpSpreadsheet\Worksheet\MemoryDrawing) {
-                $content = $drawing->getImageResource();
-                if ($content) {
-                    \Illuminate\Support\Facades\Storage::disk('public')->put($path, $content);
-                    return $path;
-                }
-            } else {
-                $sourcePath = $drawing->getPath();
-                if ($sourcePath && file_exists($sourcePath)) {
-                    $content = file_get_contents($sourcePath);
-                    \Illuminate\Support\Facades\Storage::disk('public')->put($path, $content);
-                    return $path;
-                }
-            }
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning("Failed to save image for row {$rowNumber}: " . $e->getMessage());
+        if (! in_array($role, ['admin', 'buyer'], true)) {
+            throw new \InvalidArgumentException("Role {$role} tidak didukung; gunakan admin atau buyer.");
         }
 
-        return null;
+        return $role;
     }
 
-    protected function getExtension($drawing): string
+    /**
+     * Satu user = satu role aktif pada import, supaya invarian pelanggan
+     * (hanya buyer yang punya pelanggan) tidak ambigu.
+     */
+    private function syncRole(User $user, string $roleName): void
     {
-        if ($drawing instanceof \PhpOffice\PhpSpreadsheet\Worksheet\MemoryDrawing) {
-            return 'png';
+        $role = Role::withTrashed()->whereRaw('LOWER(TRIM(name)) = ?', [$roleName])->first();
+
+        if ($role === null) {
+            $role = Role::create([
+                'name' => $roleName,
+                'description' => 'Role '.$roleName,
+                'is_active' => true,
+                'created_by' => auth()->id(),
+                'updated_by' => auth()->id(),
+            ]);
+        } elseif ($role->trashed() || ! $role->is_active) {
+            $role->restore();
+            $role->forceFill(['is_active' => true])->save();
         }
 
-        $path = $drawing->getPath();
-        if ($path) {
-            return pathinfo($path, PATHINFO_EXTENSION) ?: 'png';
-        }
-
-        return 'png';
+        $user->allRoles()->sync([$role->id]);
+        $user->unsetRelation('roles');
     }
 
-    protected function getColumnLetter(int $index): string
+    private function parseBoolean(mixed $value): bool
     {
-        $letter = '';
-        while ($index >= 0) {
-            $letter = chr(65 + ($index % 26)) . $letter;
-            $index = intdiv($index, 26) - 1;
+        if (is_bool($value)) {
+            return $value;
         }
-        return $letter;
+
+        return in_array(Str::lower(trim((string) $value)), ['ya', 'true', '1', 'yes'], true);
+    }
+
+    private function nullableString(mixed $value): ?string
+    {
+        $value = trim((string) $value);
+
+        return $value === '' ? null : $value;
     }
 }

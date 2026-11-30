@@ -37,6 +37,7 @@ final class FinancialTransactionModel extends Model
         'settled_at',
         'is_active',
         'metadata',
+        'proof_images',
         'created_by',
         'updated_by',
     ];
@@ -50,6 +51,7 @@ final class FinancialTransactionModel extends Model
         'settled_at' => 'datetime',
         'is_active' => 'boolean',
         'metadata' => 'array',
+        'proof_images' => 'array',
         'deleted_at' => 'datetime',
     ];
 

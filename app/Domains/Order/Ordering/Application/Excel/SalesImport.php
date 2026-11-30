@@ -72,10 +72,13 @@ class SalesImport extends BaseImport
         return [
             'kode_invoice' => 'required|string|max:50',
             'tanggal' => 'nullable|date_format:Y-m-d',
-            'kode_pelanggan' => 'nullable|string|max:100',
-            'nama_pelanggan' => 'nullable|string|max:255',
-            'email_pelanggan' => 'nullable|email|max:255',
-            'telepon_pelanggan' => 'nullable|string|max:20',
+            // Setiap transaksi wajib memiliki data pelanggan: kode_pelanggan, email, atau nama+telepon
+            'kode_pelanggan' => ['nullable', 'string', 'max:100', 'regex:/^PLG-[0-9]+$/'], // Format kode pelanggan seller_customers
+            'nama_pelanggan' => ['nullable', 'string', 'max:255'], // Wajib jika tidak ada kode_pelanggan dan email
+            'email_pelanggan' => ['nullable', 'email', 'max:255'], // Wajib jika tidak ada kode_pelanggan dan nama+telepon
+            'telepon_pelanggan' => ['nullable', 'string', 'max:20'], // Wajib jika tidak ada kode_pelanggan dan nama+email
+            // Setidaknya salah satu dari kode_pelanggan, email, atau (nama_pelanggan + telepon_pelanggan) harus diisi
+            // Validasi lengkap dilakukan di customValidation
             'kode_produk' => 'required|string|max:100|exists:product_variants,sku',
             'nama_produk' => 'nullable|string|max:255',
             'jumlah' => 'required|integer|min:1',
@@ -112,6 +115,15 @@ class SalesImport extends BaseImport
 
         if (! isset($row['total']) || $row['total'] < 0) {
             $errors['total'] = 'Total tidak valid';
+        }
+
+        // Validasi wajib adanya data pelanggan yang valid
+        $hasCustomerCode = ! empty($row['kode_pelanggan']);
+        $hasCustomerEmail = ! empty($row['email_pelanggan']);
+        $hasCustomerNameAndPhone = ! empty($row['nama_pelanggan']) && ! empty($row['telepon_pelanggan']);
+
+        if (! $hasCustomerCode && ! $hasCustomerEmail && ! $hasCustomerNameAndPhone) {
+            $errors['customer'] = 'Data pelanggan wajib diisi. Sediakan salah satu: kode pelanggan, email pelanggan, atau nama + telepon pelanggan.';
         }
 
         return $errors;
@@ -165,11 +177,14 @@ class SalesImport extends BaseImport
 
                     $existing = $this->findExisting($uniqueValue);
 
-                    // Resolve customer
+                    // Resolve customer - wajib ada data pelanggan yang valid
                     $customerId = $this->resolveCustomer($data);
+                    if (! $customerId) {
+                        throw new \InvalidArgumentException('Data pelanggan wajib diisi dan valid. Silakan pilih pelanggan yang ada atau masukkan email/nama dan telepon yang valid.');
+                    }
                     $payload = $this->preparePayload($data, $existing);
-                    // user_id & shipping_address wajib (NOT NULL) di tabel orders.
-                    $payload['user_id'] = $customerId ?: $this->createGuestCustomer($data);
+                    // user_id wajib (NOT NULL) di tabel orders.
+                    $payload['user_id'] = $customerId;
                     $payload['shipping_address'] = $this->resolveShippingAddress($payload['user_id'], $data);
 
                     // Resolve voucher

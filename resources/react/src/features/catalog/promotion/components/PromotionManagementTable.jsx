@@ -17,12 +17,11 @@ export const PROMOTION_TABLE_COLUMNS = [
   { key: "store", label: "Toko" },
   { key: "target", label: "Target" },
   { key: "image", label: "Gambar", defaultVisible: false },
-  { key: "mobileImage", label: "Gambar Mobile", defaultVisible: false },
   { key: "sortOrder", label: "Urutan", defaultVisible: false, align: "right" },
   { key: "active", label: "Active" },
 ];
 
-const widths = { promotion: 240, store: 220, target: 220, image: 120, mobileImage: 110, sortOrder: 100, active: 130 };
+const widths = { promotion: 240, store: 220, target: 220, image: 120, sortOrder: 100, active: 130 };
 
 export const PromotionManagementTable = memo(function PromotionManagementTable({
   rows,
@@ -66,7 +65,6 @@ export const PromotionManagementTable = memo(function PromotionManagementTable({
     store: "text",
     target: "text",
     image: "text",
-    mobileImage: "text",
     sortOrder: "range",
     active: "select",
   }), [filterConfig.types]);
@@ -96,7 +94,6 @@ export const PromotionManagementTable = memo(function PromotionManagementTable({
     if (column.key === "store") return <TableHeaderFilter key={column.key} {...interactiveProps(column)} label="Toko" sortKey="store" sortBy={sortBy} sortDirection={sortDirection} onSortChange={setSort} filterType="text" filterValue={columnFilters.store || ""} onFilterChange={(value) => changeFilter("store", value)} placeholder="Cari toko" />;
     if (column.key === "target") return <TableHeaderFilter key={column.key} {...interactiveProps(column)} label="Target" filterType="text" filterValue={columnFilters.target || ""} onFilterChange={(value) => changeFilter("target", value)} placeholder="Cari target" />;
     if (column.key === "image") return <TableHeaderFilter key={column.key} {...interactiveProps(column)} label="Gambar" filterType="text" filterValue={columnFilters.image || ""} onFilterChange={(value) => changeFilter("image", value)} placeholder="Cari gambar" />;
-    if (column.key === "mobileImage") return <TableHeaderFilter key={column.key} {...interactiveProps(column)} label="Gambar Mobile" filterType="text" filterValue={columnFilters.mobileImage || ""} onFilterChange={(value) => changeFilter("mobileImage", value)} placeholder="Cari gambar mobile" />;
     if (column.key === "sortOrder") return <TableHeaderFilter key={column.key} {...interactiveProps(column)} label="Urutan" align="right" filterType="range" filterValue={columnFilters.sortOrder || { min: "", max: "" }} onFilterChange={(value) => changeFilter("sortOrder", value)} minPlaceholder="Min" maxPlaceholder="Max" />;
     if (column.key === "active") return <TableHeaderFilter key={column.key} {...interactiveProps(column)} label="Active" sortKey="active" sortBy={sortBy} sortDirection={sortDirection} onSortChange={setSort} filterType="select" filterValue={columnFilters.active || ""} onFilterChange={(value) => changeFilter("active", value)} options={[{ value: "active", label: "Active" }, { value: "inactive", label: "Non-Active" }]} />;
     // Kolom database lain: filter mengikuti tipe otomatis (teks/pilihan/rentang).
@@ -109,7 +106,6 @@ export const PromotionManagementTable = memo(function PromotionManagementTable({
     if (column.key === "store") return <td key={column.key} className="px-4 py-3 font-bold text-slate-700">{toTitleCase(row.storeName) || "Platform"}</td>;
     if (column.key === "target") return <td key={column.key} className="px-4 py-3 text-slate-600"><span className="capitalize">{row.clickAction}</span>{row.targetId ? ` #${row.targetId}` : null}{(row.targetUrl || row.raw?.resolved_url) ? <p className="max-w-[220px] truncate text-xs text-slate-400">{row.targetUrl || row.raw?.resolved_url}</p> : null}</td>;
     if (column.key === "image") return <td key={column.key} className="px-4 py-3"><img src={row.imageUrl} alt={row.name} className="h-12 w-24 bg-slate-100 object-cover" loading="lazy" /></td>;
-    if (column.key === "mobileImage") return <td key={column.key} className="px-4 py-3"><img src={row.mobileImageUrl} alt="" className="h-12 w-20 bg-slate-100 object-cover" loading="lazy" /></td>;
     if (column.key === "sortOrder") return <td key={column.key} className="px-4 py-3 text-right text-slate-600">{row.sortOrder}</td>;
     if (column.key === "active") return <td key={column.key} className="px-4 py-3" onClick={(event) => event.stopPropagation()}><InlineActiveSwitch checked={isActiveOf ? isActiveOf(row) : row.isActive} pending={pendingId === row.id} onChange={(checked) => onToggleActive?.(row, checked)} compact /></td>;
     // Kolom database lain dirender apa adanya (objek relasi tampil sebagai nama).

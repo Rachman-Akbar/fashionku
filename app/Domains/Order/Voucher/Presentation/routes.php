@@ -34,6 +34,8 @@ Route::prefix('vouchers')->name('vouchers.')->group(function (): void {
     Route::middleware(['auth:sanctum', 'active.user', 'verified.email'])
         ->group(function (): void {
             Route::post('/preview', [VoucherController::class, 'preview'])->name('preview');
+            // Harus dideklarasikan sebelum route `/{id}` agar tidak dianggap id.
+            Route::post('/game/reward', [VoucherController::class, 'claimGameReward'])->name('game.reward');
             Route::get('/mine', [VoucherController::class, 'myVouchers'])->name('mine');
             Route::post('/{id}/claim', [VoucherController::class, 'claim'])->whereNumber('id')->name('claim');
             Route::get('/{id}', [VoucherController::class, 'show'])->whereNumber('id')->name('show');

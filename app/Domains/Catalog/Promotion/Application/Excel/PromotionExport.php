@@ -6,9 +6,9 @@ namespace App\Domains\Catalog\Promotion\Application\Excel;
 
 use App\Domains\Catalog\Promotion\Infrastructure\Persistence\Models\PromotionModel;
 use App\Domains\Shared\Excel\Application\Exports\BaseExport;
+use App\Domains\Shared\Media\Application\Services\StoredImagePath;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
-use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
+use Illuminate\Support\Facades\DB;
 
 class PromotionExport extends BaseExport
 {
@@ -28,10 +28,9 @@ class PromotionExport extends BaseExport
     {
         return [
             'image_url',
-            'mobile_image_url',
             'nama',
             'jenis_klik',
-            'target_id',
+            'target_kode',
             'target_url',
             'urutan',
             'aktif',
@@ -41,11 +40,10 @@ class PromotionExport extends BaseExport
     public function map($promotion): array
     {
         return [
-            $promotion->image_url ?? '',
-            $promotion->mobile_image_url ?? '',
+            $this->storedImagePath($promotion->image_url),
             $promotion->name ?? '',
             $promotion->click_action ?? 'none',
-            $promotion->target_id ?? '',
+            $this->targetCode($promotion),
             $promotion->target_url ?? '',
             $promotion->sort_order ?? 0,
             $promotion->is_active ? 'ya' : 'tidak',
@@ -53,43 +51,42 @@ class PromotionExport extends BaseExport
     }
 
     /**
-     * BaseExport hanya menyematkan satu kolom gambar. Promosi punya dua
-     * (desktop & mobile), jadi drawings dirakit sendiri.
+     * Kolom target memakai kode yang dikenal admin, bukan ID database.
      */
-    public function drawings(): array
+    private function targetCode(PromotionModel $promotion): string
     {
-        $drawings = [];
+        $action = (string) ($promotion->click_action ?? 'none');
+        $targetId = (int) ($promotion->target_id ?? 0);
 
-        foreach ($this->collection() as $rowIndex => $promotion) {
-            $this->addDrawing($drawings, $promotion->image_url ?? '', 0, $rowIndex, 120, 60);
-            $this->addDrawing($drawings, $promotion->mobile_image_url ?? '', 1, $rowIndex, 70, 60);
+        if ($targetId <= 0) {
+            return '';
         }
 
-        return $drawings;
+        return (string) (match ($action) {
+            'product' => DB::table('product_variants')
+                ->where('product_id', $targetId)
+                ->orderByDesc('is_default')
+                ->orderBy('id')
+                ->value('sku'),
+            'category' => DB::table('categories')->where('id', $targetId)->value('full_slug'),
+            'voucher' => DB::table('vouchers')->where('id', $targetId)->value('code'),
+            'promotion' => DB::table('promotions')->where('id', $targetId)->value('name'),
+            default => null,
+        } ?? '');
     }
 
-    private function addDrawing(array &$drawings, string $path, int $columnIndex, int $rowIndex, int $width, int $height): void
+    /**
+     * Data lama menyimpan URL absolut (http://host/storage/...). BaseExport
+     * melewati URL http, jadi normalisasi ke path disk `public` agar gambar
+     * tetap tersemat di file export.
+     */
+    protected function getImagePath($row): ?string
     {
-        $path = trim($path);
-        if ($path === '' || preg_match('#^https?://#i', $path) === 1) {
-            return;
-        }
+        return $this->storedImagePath($row->image_url ?? null);
+    }
 
-        $storedPath = preg_replace('#^/?(storage/)?#', '', ltrim($path, '/'));
-        if (! $storedPath || ! Storage::disk('public')->exists($storedPath)) {
-            return;
-        }
-
-        $drawing = new Drawing;
-        $drawing->setName('Promotion_Image_'.$columnIndex.'_'.($rowIndex + 1));
-        $drawing->setDescription('Promotion image');
-        $drawing->setPath(Storage::disk('public')->path($storedPath));
-        $drawing->setHeight($height);
-        $drawing->setWidth($width);
-        $drawing->setCoordinates($this->getColumnLetter($columnIndex).($rowIndex + 2));
-        $drawing->setOffsetX(5);
-        $drawing->setOffsetY(5);
-
-        $drawings[] = $drawing;
+    private function storedImagePath(mixed $value): string
+    {
+        return (string) (StoredImagePath::toStoragePath($value) ?? '');
     }
 }

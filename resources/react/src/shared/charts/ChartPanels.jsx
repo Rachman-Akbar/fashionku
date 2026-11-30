@@ -142,8 +142,8 @@ export function OrdersChartPanel({ data, isLoading }) {
       </section>
     );
   }
+  const orders = data?.orders || [];
   const chartData = useMemo(() => {
-    const orders = data?.orders || [];
     const labels = [...new Set(orders.map((d) => format(new Date(d.created_at), "MMM yyyy", { locale: id })))].sort((a, b) => new Date(`01 ${a}`) - new Date(`01 ${b}`));
     
     const statuses = ["pending", "processing", "shipped", "received", "completed", "cancelled"];
@@ -154,19 +154,46 @@ export function OrdersChartPanel({ data, isLoading }) {
       borderColor: CHART_COLORS[i % CHART_COLORS.length],
     }));
 
-    return { labels, datasets };
-  }, [data]);
+    // Add sales trend dataset (revenue per month)
+    const revenueByMonth = labels.map((l) => {
+      const monthOrders = orders.filter((d) => format(new Date(d.created_at), "MMM yyyy", { locale: id }) === l);
+      return monthOrders.reduce((sum, d) => sum + Number(d.grand_total || d.total || 0), 0);
+    });
+
+    return { labels, datasets, revenueByMonth };
+  }, [orders]);
 
   const summaryData = useMemo(() => {
-    const orders = data?.orders || [];
     const total = orders.length;
     const byStatus = {};
     ["pending", "processing", "shipped", "received", "completed", "cancelled"].forEach((s) => {
       byStatus[s] = orders.filter((d) => d.status === s).length;
     });
-    const totalRevenue = orders.filter((d) => d.status === "completed").reduce((sum, d) => sum + Number(d.grand_total || 0), 0);
-    return { total, byStatus, totalRevenue };
-  }, [data]);
+    const totalRevenue = orders.reduce((sum, d) => sum + Number(d.grand_total || d.total || 0), 0);
+    // Top 5 products by quantity
+    const productCounts = {};
+    orders.forEach((order) => {
+      ;(order.items || []).forEach((item) => {
+        const key = item.product_name || item.sku || "Produk";
+        productCounts[key] = (productCounts[key] || 0) + (item.quantity || 0);
+      });
+    });
+    const topProducts = Object.entries(productCounts)
+      .sort(([, a], [, b]) => b - a)
+      .slice(0, 5)
+      .map(([name]) => name);
+    const topProductQuantities = Object.entries(productCounts)
+      .sort(([, a], [, b]) => b - a)
+      .slice(0, 5)
+      .map(([, qty]) => qty);
+    return {
+      total,
+      byStatus,
+      totalRevenue,
+      topProducts,
+      topProductQuantities,
+    };
+  }, [orders]);
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -192,12 +219,28 @@ export function OrdersChartPanel({ data, isLoading }) {
           <p className="text-xs font-black uppercase tracking-wide text-sky-700">Total Pendapatan</p>
           <p className="mt-1 text-lg font-extrabold text-sky-900">{new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(summaryData.totalRevenue)}</p>
         </div>
+        <div className="bg-purple-50 rounded-xl p-4 border border-purple-100">
+          <p className="text-xs font-black uppercase tracking-wide text-purple-700">Rata-rata Order</p>
+          <p className="mt-1 text-lg font-extrabold text-purple-800">{summaryData.total > 0 ? new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(summaryData.totalRevenue / summaryData.total) : '0'}</p>
+        </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="h-72">
           <Bar
-            data={chartData}
+            data={{
+              labels: chartData.labels,
+              datasets: [
+                {
+                  label: 'Pesanan per Bulan',
+                  data: chartData.revenueByMonth,
+                  backgroundColor: COLORS.primary,
+                  borderColor: COLORS.primary,
+                  tension: 0.3,
+                },
+                ...chartData.datasets,
+              ],
+            }}
             options={{
               responsive: true,
               maintainAspectRatio: false,
@@ -206,8 +249,8 @@ export function OrdersChartPanel({ data, isLoading }) {
                 tooltip: { mode: "index", intersect: false },
               },
               scales: {
-                x: { stacked: true, grid: { display: false }, ticks: { font: { size: 11 } } },
-                y: { stacked: true, beginAtZero: true, grid: { color: "#f1f5f9" }, ticks: { font: { size: 11 }, stepSize: 1 } },
+                x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+                y: { beginAtZero: true, grid: { color: "#f1f5f9" }, ticks: { font: { size: 11 }, callback: (value) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value) } },
               },
             }}
           />
@@ -236,6 +279,21 @@ export function OrdersChartPanel({ data, isLoading }) {
           />
         </div>
       </div>
+
+      {/* Top Products Section */}
+      {summaryData.topProducts.length > 0 && (
+        <div className="mt-6 p-4 rounded-xl bg-slate-50 border border-slate-200">
+          <h3 className="text-sm font-extrabold text-slate-700 mb-3">Top 5 Produk Terlaris</h3>
+          <div className="space-y-2 text-sm">
+            {summaryData.topProducts.map((product, index) => (
+              <div key={product} className="flex justify-between items-center">
+                <span className="text-slate-600">{product}</span>
+                <span className="font-medium text-slate-800">{summaryData.topProductQuantities[index]} unit</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

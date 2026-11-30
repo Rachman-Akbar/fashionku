@@ -11,6 +11,7 @@ use App\Domains\Order\Voucher\Domain\Entities\Voucher;
 use App\Domains\Order\Voucher\Presentation\Http\Requests\StoreVoucherRequest;
 use App\Domains\Order\Voucher\Presentation\Http\Resources\MyVoucherResource;
 use App\Domains\Order\Voucher\Presentation\Http\Resources\VoucherResource;
+use App\Domains\Shared\Media\Application\Services\StoredImagePath;
 use App\Http\Controllers\Controller;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
@@ -70,6 +71,27 @@ final class VoucherController extends Controller
         $rows = $this->userVoucherUseCase->paginateForUser($userId, $perPage);
 
         return $this->paginated($rows);
+    }
+
+    /**
+     * Hadiah Game Match untuk buyer. Voucher dipilih backend dan dibatasi satu
+     * kali per hari per akun.
+     */
+    public function claimGameReward(Request $request): JsonResponse
+    {
+        try {
+            $userId = (string) $request->user()->getAuthIdentifier();
+            $reward = app(\App\Domains\Order\Voucher\Application\Services\VoucherGameRewardService::class)
+                ->claimDailyReward($userId);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Selamat! Anda mendapatkan voucher hadiah.',
+                'data' => new MyVoucherResource($reward),
+            ]);
+        } catch (Throwable $exception) {
+            return response()->json(['success' => false, 'message' => $exception->getMessage()], 422);
+        }
     }
 
     public function claim(Request $request, int $id): JsonResponse
@@ -243,6 +265,11 @@ final class VoucherController extends Controller
     private function prepareData(StoreVoucherRequest $request, ?Voucher $current = null): array
     {
         $data = $request->validated();
+        $productIds = array_values(array_map(
+            'intval',
+            (array) ($data['product_ids'] ?? [])
+        ));
+        $terms = isset($data['terms']) && trim((string) $data['terms']) !== '' ? trim((string) $data['terms']) : null;
 
         $data['is_active'] = array_key_exists('is_active', $data) ? (bool) $data['is_active'] : ($current?->is_active ?? true);
         $data['image'] = null;
@@ -250,6 +277,14 @@ final class VoucherController extends Controller
         if ($request->hasFile('image')) {
             $data['image'] = $request->file('image')->store('vouchers', 'public');
             $request->attributes->set('uploaded_voucher_image', $data['image']);
+        } elseif (! empty($data['image_url'])) {
+            // Picker mengirim URL/path hasil unggahan. Simpan sebagai path disk
+            // `public` agar export Excel bisa menyematkan gambarnya.
+            $data['image'] = StoredImagePath::toStoragePath($data['image_url']) ?? $data['image_url'];
+        } elseif ($request->boolean('remove_image')) {
+            // String kosong (bukan null) agar update benar-benar menghapus
+            // gambar, bukan mempertahankan gambar lama.
+            $data['image'] = '';
         }
 
         return [
@@ -262,7 +297,7 @@ final class VoucherController extends Controller
             'min_items' => isset($data['min_items']) && $data['min_items'] !== '' ? (int) $data['min_items'] : null,
             'min_distinct_products' => isset($data['min_distinct_products']) && $data['min_distinct_products'] !== '' ? (int) $data['min_distinct_products'] : null,
             'min_same_product_qty' => isset($data['min_same_product_qty']) && $data['min_same_product_qty'] !== '' ? (int) $data['min_same_product_qty'] : 0,
-            'terms' => isset($data['terms']) && trim((string) $data['terms']) !== '' ? trim((string) $data['terms']) : null,
+            'terms' => $this->withProductSkuTerms($terms, $productIds, (string) $data['discount_target']),
             'max_discount' => isset($data['max_discount']) && $data['max_discount'] !== '' ? (float) $data['max_discount'] : null,
             'starts_at' => (string) $data['starts_at'],
             'ends_at' => (string) $data['ends_at'],
@@ -272,11 +307,39 @@ final class VoucherController extends Controller
                 : 0,
             'is_active' => (bool) $data['is_active'],
             'image' => $data['image'],
-            'product_ids' => array_values(array_map(
-                'intval',
-                (array) ($data['product_ids'] ?? [])
-            )),
+            'product_ids' => $productIds,
         ];
+    }
+
+    /**
+     * Diskon produk wajib mencantumkan kode SKU produk terkait di syarat &
+     * ketentuan supaya pembeli tahu produk mana yang berlaku.
+     *
+     * @param  array<int, int>  $productIds
+     */
+    private function withProductSkuTerms(?string $terms, array $productIds, string $discountTarget): ?string
+    {
+        if ($discountTarget !== 'product' || $productIds === []) {
+            return $terms;
+        }
+
+        $skus = \App\Domains\Catalog\Product\Infrastructure\Persistence\Models\ProductVariantModel::query()
+            ->whereIn('product_id', $productIds)
+            ->pluck('sku')
+            ->map(fn (mixed $sku): string => trim((string) $sku))
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($skus->isEmpty()) {
+            return $terms;
+        }
+
+        // Baris SKU lama diganti agar daftar tetap sinkron saat produk diubah.
+        $base = trim((string) preg_replace('/^Berlaku untuk produk dengan SKU:.*$/mi', '', (string) $terms));
+        $line = 'Berlaku untuk produk dengan SKU: '.$skus->implode(', ').'.';
+
+        return $base !== '' ? $base."\n".$line : $line;
     }
 
     private function paginated($paginator): JsonResponse

@@ -264,7 +264,7 @@ final class SheetImageExtractor
 
     private function resolveImageColumnIndex(Worksheet $sheet, int $fallbackColumnIndex): int
     {
-        $headings = ['gambar', 'image_url', 'image'];
+        $headings = ['gambar', 'bukti_gambar', 'image_url', 'image'];
         $highest = Coordinate::columnIndexFromString($sheet->getHighestColumn());
 
         for ($index = 0; $index < $highest; $index++) {

@@ -32,21 +32,28 @@ class StockExport extends BaseExport
             'stok_preorder',
             'stok_minimum',
             'alasan_penyesuaian',
+            'gambar',
         ];
     }
 
     public function map($variant): array
     {
+        $thumbnail = $variant->product?->thumbnail ?? '';
+        if ($thumbnail !== '' && ! str_starts_with($thumbnail, 'http://') && ! str_starts_with($thumbnail, 'https://')) {
+            $thumbnail = url('storage/'.ltrim($thumbnail, '/'));
+        }
+
         return [
             $variant->sku ?? '',
             $variant->product?->name ?? '',
             $variant->name ?? '',
             $variant->stock ?? 0,
-            $variant->reserved_stock ?? 0,
-            $variant->booked_stock ?? 0,
-            $variant->preorder_stock ?? 0,
+            $variant->stock_reserved ?? 0,
+            $variant->stock_booked ?? 0,
+            $variant->stock_preorder ?? 0,
             $variant->min_stock ?? 0,
             '',
+            $thumbnail,
         ];
     }
 }

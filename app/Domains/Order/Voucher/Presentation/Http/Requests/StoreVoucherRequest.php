@@ -29,6 +29,9 @@ final class StoreVoucherRequest extends FormRequest
             'code' => ['required', 'string', 'max:50'],
             'name' => ['required', 'string', 'max:100'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+            // Gambar hasil unggahan picker (URL/path). Alternatif dari file mentah.
+            'image_url' => ['nullable', 'string', 'max:2048'],
+            'remove_image' => ['nullable', 'boolean'],
             'discount_target' => ['required', Rule::in(['product', 'shipping'])],
             'discount_type' => ['required', Rule::in(['fixed', 'percentage'])],
             'discount_value' => ['required', 'numeric', 'min:0.01'],
@@ -42,7 +45,7 @@ final class StoreVoucherRequest extends FormRequest
             // diskon hanya dihitung dari produk tersebut (tidak tercampur).
             'product_ids' => ['nullable', 'array'],
             'product_ids.*' => ['required', 'integer', 'distinct', Rule::exists('products', 'id')],
-            'terms' => ['nullable', 'string', 'max:500'],
+            'terms' => ['nullable', 'string', 'max:2000'],
             'max_discount' => ['nullable', 'numeric', 'min:0'],
             'starts_at' => ['required', 'date_format:Y-m-d H:i:s'],
             'ends_at' => ['required', 'date_format:Y-m-d H:i:s', 'after:starts_at'],

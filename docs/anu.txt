@@ -4,6 +4,25 @@ kode_bahan	qty_pakai   : bahan khusus Product
 Acuan pengelompokkan menggunakan nama product
     SKU Product utama sebagai acuan import 
 
+ 1. "Nomor Referensi" di form Pembayaran (subtab Pembayaran)
+ - Menyimpan nomor bukti eksternal pembayaran: nomor transaksi transfer/UTR, nomor
+   referensi bank atau e-wallet, nomor kuitansi/nota supplier, atau ID pembayaran
+   dari marketplace.
+ - Gunanya untuk rekonsiliasi: saat mencocokkan catatan aplikasi dengan mutasi
+   rekening/koran bank atau tagihan supplier, nomor inilah yang dicari — tanpa
+   itu, dua pembayaran dengan nominal sama di tanggal sama tidak bisa dibedakan.
+ - Disimpan per pembayaran di financial_payment_histories.reference_number
+   (opsional, maks. 100 karakter, ter-index) dan tampil di kartu Riwayat Bayar
+   ("Referensi TRX-…").
+ - Sifatnya tidak wajib; kalau dikosongkan, riwayat tetap tercatat (hanya
+   menampilkan "-"). Jadi isinya bebas sesuai kebiasaan Anda.
+
+ 2. "No. Invoice / Referensi" di form transaksi (subtab Detail)
+ - Ini kode unik transaksi (reference_number, unique). Terisi otomatis dengan pola
+   INV/PAY/YYYYMMDD/XXXX, dipakai sebagai identitas transaksi di daftar, dan
+   menjadi kunci upsert saat import Excel (kolom kode_keuangan). Boleh diisi
+   manual, misalnya nomor invoice pesanan marketplace.
+
 pengen nambah fitur target dan BEP 
 
 Laporan (read only)

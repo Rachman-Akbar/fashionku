@@ -36,7 +36,6 @@ export function normalizePromotion(row = {}) {
     badge: row.store_name ? "Promo Seller" : "Promo Pilihan",
     cta: "Lihat Promo",
     imageUrl: assetUrl(row.image_url || ""),
-    mobileImageUrl: assetUrl(row.mobile_image_url || row.image_url || ""),
     clickAction: action,
     targetId,
     targetUrl: row.target_url || "",
@@ -51,7 +50,6 @@ function serialize(values) {
   return {
     name: values.name,
     image_url: values.imageUrl,
-    mobile_image_url: values.mobileImageUrl || null,
     click_action: values.clickAction || "none",
     target_id: ["product", "category", "voucher", "promotion"].includes(values.clickAction) ? Number(values.targetId) || null : null,
     target_url: ["url", "page"].includes(values.clickAction) ? toAppPath(values.targetUrl || "", "") || null : null,

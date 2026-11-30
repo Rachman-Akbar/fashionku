@@ -4,46 +4,54 @@ declare(strict_types=1);
 
 namespace App\Domains\Seller\Customers\Application\Excel;
 
-use App\Domains\Identity\User\Domain\Entities\User;
 use App\Domains\Shared\Excel\Application\Exports\BaseExport;
-use App\Domains\Shared\Excel\Application\Imports\BaseImport;
-use App\Domains\Shared\Excel\Application\Templates\BaseTemplateExport;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Export pelanggan.
+ *
+ * Sumber data adalah tabel pelanggan itu sendiri (bukan hanya users), supaya
+ * pelanggan tanpa akun user ikut terekspor. Relasi user buyer dicari lewat
+ * `user_id` yang ditautkan berdasarkan email.
+ */
 class CustomerExport extends BaseExport
 {
     protected int $imageColumnIndex = 1;
+
     protected string $imagePathColumn = 'avatar';
+
     protected int $imageWidth = 80;
+
     protected int $imageHeight = 80;
 
     public function __construct(protected ?Collection $customers = null) {}
 
     public function collection(): Collection
     {
-        if ($this->customers) {
+        if ($this->customers !== null) {
             return $this->customers;
         }
 
-        return DB::table('users')
-            ->join('seller_customers', 'seller_customers.user_id', '=', 'users.id')
+        return DB::table('seller_customers')
+            ->leftJoin('users', 'users.id', '=', 'seller_customers.user_id')
             ->leftJoin('addresses as primary_address', function ($join): void {
                 $join->on('primary_address.user_id', '=', 'users.id')
                     ->where('primary_address.is_primary', true);
             })
             ->select(
-                'users.id',
-                'users.name',
-                'users.email',
-                // Telepon & alamat tinggal di tabel addresses, bukan di users.
-                'primary_address.phone_number as phone',
-                'users.avatar',
-                'primary_address.full_address as address',
+                'seller_customers.id',
                 'seller_customers.code as customer_code',
-                'seller_customers.note as notes'
+                DB::raw('COALESCE(users.name, seller_customers.name) as name'),
+                DB::raw('COALESCE(users.email, seller_customers.email) as email'),
+                DB::raw('COALESCE(users.avatar, seller_customers.avatar) as avatar'),
+                DB::raw('COALESCE(primary_address.phone_number, seller_customers.phone_number) as phone'),
+                DB::raw('COALESCE(primary_address.full_address, seller_customers.address) as address'),
+                'seller_customers.note as notes',
+                DB::raw('COALESCE(users.is_active, seller_customers.is_active) as is_active'),
+                DB::raw('CASE WHEN seller_customers.user_id IS NULL THEN 0 ELSE 1 END as has_account'),
             )
-            ->where('users.is_active', true)
+            ->orderBy('seller_customers.id')
             ->get();
     }
 
@@ -58,6 +66,7 @@ class CustomerExport extends BaseExport
             'alamat',
             'catatan',
             'aktif',
+            'buat_akun',
         ];
     }
 
@@ -71,7 +80,8 @@ class CustomerExport extends BaseExport
             $customer->phone ?? '',
             $customer->address ?? '',
             $customer->notes ?? '',
-            'ya',
+            ((bool) ($customer->is_active ?? true)) ? 'ya' : 'tidak',
+            ((bool) ($customer->has_account ?? false)) ? 'ya' : 'tidak',
         ];
     }
 }
