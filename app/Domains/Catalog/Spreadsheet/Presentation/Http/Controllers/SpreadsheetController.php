@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
@@ -37,7 +38,8 @@ final class SpreadsheetController extends Controller
         foreach ($columns as $column) {
             $letter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(++$colIndex);
             $columnLetters[$column] = $letter;
-            $sheet->setCellValue("{$letter}1", $column);
+            $headerLabel = $column === 'kode_bahan' ? 'kode_bahan (opsional)' : $column;
+            $sheet->setCellValue("{$letter}1", $headerLabel);
         }
 
         // Baris contoh
@@ -183,8 +185,9 @@ final class SpreadsheetController extends Controller
 
             $keyValue = trim((string) ($data[$keyColumn] ?? ''));
             if ($keyValue === '') {
-                $errors[] = 'Kode wajib diisi';
-                $invalidRows++;
+                $keyValue = $this->generateUniqueCode($existingKeys, $seenKeys);
+                $data[$keyColumn] = $keyValue;
+                $seenKeys[$keyValue] = true;
             } elseif (! isset($seenKeys[$keyValue])) {
                 $seenKeys[$keyValue] = true;
 
@@ -301,10 +304,9 @@ final class SpreadsheetController extends Controller
                 $errors = [];
 
                 if ($keyValue === '') {
-                    $errors[] = 'Kode wajib diisi';
-                    $errorCount++;
-                    $errorRows[] = array_merge($data, ['_row' => $rowNumber, '_errors' => implode('; ', $errors)]);
-                    continue;
+                    $keyValue = $this->generateUniqueCode($existingKeys, $seenKeys);
+                    $data[$keyColumn] = $keyValue;
+                    $seenKeys[$keyValue] = true;
                 }
 
                 if (isset($seenKeys[$keyValue])) {
@@ -411,15 +413,38 @@ final class SpreadsheetController extends Controller
         return $rows->all();
     }
 
+    private function generateUniqueCode(array $existingKeys, array &$seenKeys): string
+    {
+        $prefix = 'BHN';
+        do {
+            $code = $prefix . '-' . now()->format('YmdHis') . '-' . strtoupper(Str::random(4));
+        } while (isset($existingKeys[$code]) || isset($seenKeys[$code]));
+
+        return $code;
+    }
+
     private function buildPayload(array $config, array $data): array
     {
         $columns = $config['columns'];
         $payload = [];
 
+        $columnMap = [
+            'kode_bahan' => 'code',
+            'nama' => 'name',
+            'satuan' => 'unit',
+            'stok_awal' => 'stock',
+            'biaya_satuan' => 'average_cost',
+            'stok_minimum' => 'minimum_stock',
+            'aktif' => 'is_active',
+        ];
+
         foreach ($columns as $column) {
-            if (isset($data[$column]) && $data[$column] !== '') {
-                $payload[$column] = $this->castValue($column, $data[$column]);
+            if (! isset($data[$column]) || $data[$column] === '') {
+                continue;
             }
+
+            $dbColumn = $columnMap[$column] ?? $column;
+            $payload[$dbColumn] = $this->castValue($column, $data[$column]);
         }
 
         $payload['updated_at'] = now();
@@ -492,5 +517,20 @@ final class SpreadsheetController extends Controller
             'x-import-success-count' => (string) $successCount,
             'x-import-error-count' => (string) $errorCount,
         ])->deleteFileAfterSend(true);
+    }
+
+    private function exampleValue(string $column): mixed
+    {
+        $examples = [
+            'kode_bahan' => 'BHN-001 (diisi sistem jika kosong)',
+            'nama' => 'Kain Katun Premium',
+            'satuan' => 'meter',
+            'stok_awal' => 100,
+            'biaya_satuan' => 25000,
+            'stok_minimum' => 10,
+            'aktif' => 'ya',
+        ];
+
+        return $examples[$column] ?? 'Contoh';
     }
 }

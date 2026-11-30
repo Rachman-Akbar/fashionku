@@ -6,12 +6,12 @@ function resolveColumnsProps(props, registration) {
   const hasExplicitColumns = Boolean(props.columns?.length);
   return {
     columns: hasExplicitColumns ? props.columns : registration?.columns || [],
-    visibleColumns: hasExplicitColumns ? props.visibleColumns : registration?.visibleKeys || [],
-    onToggleColumn: hasExplicitColumns ? props.onToggleColumn : registration?.onToggle,
-    onShowAllColumns: hasExplicitColumns ? props.onShowAllColumns : registration?.onShowAll,
-    onResetColumns: hasExplicitColumns ? props.onResetColumns : registration?.onReset,
-    onApplyDefaultColumns: hasExplicitColumns ? props.onApplyDefaultColumns : registration?.onApplyDefault,
-    onMoveColumn: hasExplicitColumns ? props.onMoveColumn : registration?.onMoveColumn,
+    visibleColumns: (props.visibleColumns ?? registration?.visibleKeys) || [],
+    onToggleColumn: props.onToggleColumn ?? registration?.onToggle,
+    onShowAllColumns: props.onShowAllColumns ?? registration?.onShowAll,
+    onResetColumns: props.onResetColumns ?? registration?.onReset,
+    onApplyDefaultColumns: props.onApplyDefaultColumns ?? registration?.onApplyDefault,
+    onMoveColumn: props.onMoveColumn ?? registration?.onMoveColumn,
   };
 }
 

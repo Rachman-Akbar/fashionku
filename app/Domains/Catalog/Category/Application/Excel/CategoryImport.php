@@ -53,6 +53,15 @@ class CategoryImport extends BaseImport implements SkipsUnknownSheets, WithColum
 
     protected string $imageStoragePath = 'categories/imports';
 
+    /**
+     * Mode import dari UI: create (hanya tambah), update (hanya perbarui yang
+     * sudah ada), upsert (default), skip (pertahankan data lama).
+     */
+    public string $importMode = 'upsert';
+
+    /** Baris yang sengaja dilewati karena mode import. */
+    protected int $skippedCount = 0;
+
     public $spreadsheet;
 
     private SheetImageExtractor $images;
@@ -163,7 +172,7 @@ class CategoryImport extends BaseImport implements SkipsUnknownSheets, WithColum
             }
 
             try {
-                DB::transaction(function () use ($data, $rowNumber, $service): void {
+                $applied = DB::transaction(function () use ($data, $rowNumber, $service): bool {
                     $levels = $service->levelsFromRow($data);
 
                     if ($levels[0] === '') {
@@ -185,10 +194,31 @@ class CategoryImport extends BaseImport implements SkipsUnknownSheets, WithColum
                         $payload['image_url'] = $imagePath;
                     }
 
-                    $service->resolveOrCreate($levels, $payload);
+                    // Hormati mode import supaya "update" tidak membuat data
+                    // baru dan "create" tidak menimpa data yang sudah ada.
+                    $existing = $service->findPath($levels);
+
+                    if ($this->importMode === 'update' && ! $existing) {
+                        $this->skippedCount++;
+                        $this->recordWarning($rowNumber, 'Kategori belum ada, dilewati karena mode import "update".');
+
+                        return false;
+                    }
+
+                    if (in_array($this->importMode, ['create', 'skip'], true) && $existing) {
+                        $this->skippedCount++;
+
+                        return false;
+                    }
+
+                    $service->resolveOrCreate($levels, $this->importMode === 'skip' ? [] : $payload);
+
+                    return true;
                 });
 
-                $this->importedCount++;
+                if ($applied) {
+                    $this->importedCount++;
+                }
             } catch (Throwable $exception) {
                 $this->failedCount++;
                 $this->errors[] = [
@@ -271,6 +301,11 @@ class CategoryImport extends BaseImport implements SkipsUnknownSheets, WithColum
     public function getWarnings(): array
     {
         return $this->warnings;
+    }
+
+    public function getSkippedCount(): int
+    {
+        return $this->skippedCount;
     }
 
     private function recordWarning(int $rowNumber, string $message): void

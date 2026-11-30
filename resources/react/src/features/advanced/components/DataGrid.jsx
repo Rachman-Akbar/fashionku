@@ -15,13 +15,20 @@ import { useToolbarTableColumns } from "./ToolbarTableColumnsContext";
 
 export const HEADER_ACTIONS_KEY = "special_actions";
 
-export function DataGrid({ columns, rows, emptyText = "Data belum tersedia.", onRowClick, selectionEnabled = false, selectedIds = new Set(), allSelected = false, onToggleRow, onToggleAll, isRowSelectable, storageKey, hasNextPage = false, isFetchingNextPage = false, onLoadMore, onFilterStateChange, viewMode = "list", card, chart = null, headerActions, renderSpecialActions, headerActionsLabel = "Aksi Khusus" }) {
+export function DataGrid({ columns, rows, emptyText = "Data belum tersedia.", onRowClick, selectionEnabled = false, selectedIds = new Set(), allSelected = false, onToggleRow, onToggleAll, isRowSelectable, storageKey, columnVisibility = null, hasNextPage = false, isFetchingNextPage = false, onLoadMore, onFilterStateChange, viewMode = "list", card, chart = null, headerActions, renderSpecialActions, headerActionsLabel = "Aksi Khusus" }) {
   const { register, unregister } = useToolbarTableColumns();
   const tableColumns = useMemo(() => {
     if ((!headerActions && !renderSpecialActions) || columns.some((column) => column.key === HEADER_ACTIONS_KEY)) return columns;
     return [...columns, { key: HEADER_ACTIONS_KEY, label: headerActionsLabel, width: 240, minWidth: 220, maxWidth: 340, filterable: false, align: "right" }];
   }, [columns, headerActions, renderSpecialActions, headerActionsLabel]);
-  const visibleState = useColumnVisibility(tableColumns, storageKey || `advanced.${tableColumns.map((column) => column.key).join(".")}`);
+  // Mode terkontrol (mirip halaman Product): pemilik halaman mengatur kolom
+  // melalui `columnVisibility` (hasil useColumnVisibility) dan meneruskannya
+  // ke toolbar secara eksplisit. Dalam mode ini DataGrid tidak mendaftarkan
+  // kolom ke context dan tidak menulis state kolom sendiri, sehingga tidak ada
+  // konflik penyimpanan/urutan. Mode lama (tanpa `columnVisibility`) tetap
+  // memakai registrasi context seperti sebelumnya.
+  const fallbackVisibility = useColumnVisibility(tableColumns, columnVisibility ? "" : (storageKey || `advanced.${tableColumns.map((column) => column.key).join(".")}`));
+  const visibleState = columnVisibility || fallbackVisibility;
   const visibleColumns = useMemo(
     () => tableColumns.filter((column) => visibleState.visibleSet.has(column.key)),
     [tableColumns, visibleState.visibleSet],
@@ -75,6 +82,8 @@ export function DataGrid({ columns, rows, emptyText = "Data belum tersedia.", on
   }, [activeFilterCount, onFilterStateChange, rows.length, sortedRows.length]);
 
   useEffect(() => {
+    // Mode terkontrol: halaman mengatur kolom sendiri, jangan daftar ke context.
+    if (columnVisibility) return undefined;
     if (!register) return undefined;
     if (tableColumns.length <= 1) {
       unregister();
@@ -90,7 +99,7 @@ export function DataGrid({ columns, rows, emptyText = "Data belum tersedia.", on
       onApplyDefault: visibleState.applyAsDefault,
     });
     return () => unregister();
-  }, [tableColumns, layoutColumns, register, unregister, visibleState.allColumns, visibleState.applyAsDefault, visibleState.moveColumn, visibleState.reset, visibleState.showAll, visibleState.toggleColumn, visibleState.visibleKeys]);
+  }, [columnVisibility, tableColumns, layoutColumns, register, unregister, visibleState.allColumns, visibleState.applyAsDefault, visibleState.moveColumn, visibleState.reset, visibleState.showAll, visibleState.toggleColumn, visibleState.visibleKeys]);
 
   const emptyMessage = rows.length && !activeFilterCount ? emptyText : activeFilterCount ? "Tidak ada data yang cocok dengan filter aktif." : emptyText;
 

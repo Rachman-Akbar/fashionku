@@ -130,9 +130,10 @@ export default function SellerProductsPage() {
   };
 
   const pendingEntity = location.state?.editProduct || null;
+  const ownParentHref = isAdmin ? "/admin/products" : "/seller/products";
   useEffect(() => {
     if (!pendingEntity) return;
-    if (tabs?.activeParentId !== "/seller/products") return;
+    if (tabs?.activeParentId !== ownParentHref) return;
     editor.edit(pendingEntity);
     setInitialSection(location.state?.initialSection || "general");
     navigate(location.pathname, { replace: true, state: null });

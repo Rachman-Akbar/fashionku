@@ -64,7 +64,16 @@ final class SheetImageExtractor
      */
     public function index(Worksheet $sheet, int $fallbackColumnIndex = 0): int
     {
-        $this->imageColumnIndex = $this->resolveImageColumnIndex($sheet, $fallbackColumnIndex);
+        return $this->indexColumn($sheet, $this->resolveImageColumnIndex($sheet, $fallbackColumnIndex));
+    }
+
+    /**
+     * Baca gambar untuk kolom tertentu tanpa menebak dari heading. Dipakai
+     * modul dengan lebih dari satu kolom gambar (mis. promosi desktop & mobile).
+     */
+    public function indexColumn(Worksheet $sheet, int $columnIndex): int
+    {
+        $this->imageColumnIndex = max(0, $columnIndex);
 
         $byCoordinate = [];
         $byRow = [];
@@ -88,7 +97,7 @@ final class SheetImageExtractor
      * Sumber gambar tersemat untuk satu baris (drawing atau isi gambar WPS).
      * Mengembalikan null bila baris tersebut tidak punya gambar tersemat.
      */
-    public function embeddedSourceAt(int $rowNumber): mixed
+    public function embeddedSourceAt(int $rowNumber, bool $allowRowFallback = true): mixed
     {
         $coordinate = $this->addressFor($rowNumber);
 
@@ -100,7 +109,12 @@ final class SheetImageExtractor
         }
 
         // Gambar yang digeser sedikit dari selnya tetap dipakai bila hanya ada
-        // satu gambar di baris tersebut.
+        // satu gambar di baris tersebut. Untuk kolom kedua (mis. gambar mobile)
+        // fallback ini dimatikan agar gambar desktop tidak terpakai dua kali.
+        if (! $allowRowFallback) {
+            return null;
+        }
+
         $rowDrawings = $this->drawingsByRow[$rowNumber] ?? [];
         if (count($rowDrawings) === 1) {
             return $rowDrawings[0];
@@ -109,9 +123,9 @@ final class SheetImageExtractor
         return null;
     }
 
-    public function hasEmbeddedSourceAt(int $rowNumber): bool
+    public function hasEmbeddedSourceAt(int $rowNumber, bool $allowRowFallback = true): bool
     {
-        return $this->embeddedSourceAt($rowNumber) !== null;
+        return $this->embeddedSourceAt($rowNumber, $allowRowFallback) !== null;
     }
 
     public function isWpsCellImageFormula(mixed $value): bool

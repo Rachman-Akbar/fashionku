@@ -93,10 +93,10 @@ function useMutationHelper(mutationFn, key) {
   return useMutation({ mutationFn, onSuccess: () => refresh(queryClient, key) });
 }
 
-export function useManageableProducts(params = {}) {
+export function useManageableProducts(params = {}, { enabled = true } = {}) {
   const { activeRole } = useAuth();
   const path = "/api/v1/catalog/admin/products";
-  return useQuery({ queryKey: [...advancedKeys.products, activeRole, params], queryFn: () => getList(path, params), enabled: activeRole === "admin" });
+  return useQuery({ queryKey: [...advancedKeys.products, activeRole, params], queryFn: () => getList(path, params), enabled: activeRole === "admin" && enabled });
 }
 
 export function useReviews(params = {}) {

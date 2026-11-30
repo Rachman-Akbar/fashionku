@@ -112,6 +112,7 @@ final class CategoryController extends Controller
 
     public function destroy(int $id, DeleteCategoryUseCase $useCase): JsonResponse
     {
+        // Menghapus induk ikut menghapus seluruh turunannya (cascade).
         $deleted = $useCase->execute($id);
 
         if (! $deleted) {

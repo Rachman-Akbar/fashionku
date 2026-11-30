@@ -64,6 +64,26 @@ class PromotionTemplateExport extends BaseTemplateExport
                 3,
                 'ya',
             ],
+            [
+                '',
+                '',
+                'promo voucher gratis ongkir',
+                'voucher',
+                '1',
+                '',
+                4,
+                'ya',
+            ],
+            [
+                '',
+                '',
+                'lihat semua promosi',
+                'page',
+                '',
+                '/promotions',
+                5,
+                'ya',
+            ],
         ];
     }
 
@@ -73,9 +93,9 @@ class PromotionTemplateExport extends BaseTemplateExport
             ['image_url', 'Opsional', 'Gambar', 'Gambar desktop promosi disematkan di dalam sel ini.'],
             ['mobile_image_url', 'Opsional', 'Gambar', 'Gambar mobile promosi disematkan di dalam sel ini.'],
             ['nama', 'Wajib', 'Teks (lowercase)', 'Nama promosi. WAJIB lowercase. Contoh: promo akhir tahun. Sistem otomatis lowercase.'],
-            ['jenis_klik', 'Opsional', 'Enum: none/product/category/url', 'Aksi saat diklik: none=tidak ada aksi, product=ke produk (target_id=product_id), category=ke kategori (target_id=category_id), url=ke URL (target_url). Default: none.'],
-            ['target_id', 'Opsional', 'Angka', 'ID target untuk product/category. Contoh: 1.'],
-            ['target_url', 'Opsional', 'URL', 'URL untuk jenis klik url. Wajib jika jenis_klik=url. Contoh: https://fashionku.com/promo.'],
+            ['jenis_klik', 'Opsional', 'Enum: none/product/category/voucher/promotion/page/url', 'Aksi saat diklik: none=tidak ada aksi, product=ke produk, category=ke kategori, voucher=ke voucher, promotion=ke promosi lain, page=ke halaman marketplace internal, url=ke URL bebas. Semua target product/category/voucher/promotion memakai target_id.'],
+            ['target_id', 'Opsional', 'Angka', 'ID target untuk jenis_klik product/category/voucher/promotion. Contoh: 1.'],
+            ['target_url', 'Opsional', 'URL / path', 'Wajib untuk jenis_klik=url atau page. Untuk page gunakan path internal seperti /promotions, /promotions?tab=voucher, /category/pria. Untuk url boleh https://... atau path internal.'],
             ['urutan', 'Opsional', 'Angka', 'Urutan tampil. Default: 0.'],
             ['aktif', 'Opsional', 'ya/tidak', 'Status aktif. Default: ya.'],
         ];

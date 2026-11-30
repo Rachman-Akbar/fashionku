@@ -3549,7 +3549,7 @@ CREATE TABLE `promotions` (
   `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
   `image_url` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `mobile_image_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `click_action` enum('none','product','category','url') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'none',
+  `click_action` enum('none','product','category','voucher','promotion','page','url') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'none',
   `target_id` bigint UNSIGNED DEFAULT NULL,
   `target_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `sort_order` int UNSIGNED NOT NULL DEFAULT '0',

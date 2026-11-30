@@ -24,6 +24,12 @@ interface CategoryRepositoryInterface
 
     public function isDescendantOf(int $categoryId, int $possibleDescendantId): bool;
 
+    /** Ada subkategori (termasuk yang nonaktif) yang masih menempel di induk ini? */
+    public function hasChildren(int $id): bool;
+
+    /** Hapus kategori beserta seluruh turunannya (cascade). */
+    public function deleteSubtree(int $id): bool;
+
     public function maxDepthFrom(int $categoryId): int;
 
     public function nameExists(

@@ -205,6 +205,103 @@ class CategoryExcelTest extends TestCase
         $this->assertDatabaseHas('categories', ['name' => 'Kaos Bergambar', 'image_url' => $image]);
     }
 
+    public function test_sheet_penjelasan_kolom_template_tidak_kosong(): void
+    {
+        $this->actingAsSeller();
+
+        $response = $this->get('/api/v1/excel/category/template');
+        $response->assertOk();
+
+        $path = $response->getFile()->getPathname();
+        $sheet = IOFactory::load($path)->getSheetByName('penjelasan kolom');
+        $this->assertNotNull($sheet, 'Sheet penjelasan kolom harus ada di template.');
+
+        $found = [];
+        foreach ($sheet->toArray(null, false, true, true) as $row) {
+            $name = trim((string) ($row['A'] ?? ''));
+            if (in_array($name, ['', 'Nama Kolom'], true) || str_starts_with($name, 'PANDUAN') || str_starts_with($name, 'PENJELASAN')) {
+                continue;
+            }
+            $found[$name] = trim((string) ($row['D'] ?? ''));
+        }
+
+        foreach (['kategori_level_1', 'kategori_level_2', 'kategori_level_3', 'image_url', 'sort_order', 'aktif', 'visible_in_menu'] as $expected) {
+            $this->assertArrayHasKey($expected, $found, "Kolom {$expected} harus tercantum di sheet penjelasan kolom.");
+            $this->assertNotSame('', $found[$expected], "Keterangan kolom {$expected} tidak boleh kosong.");
+        }
+    }
+
+    public function test_import_membuang_cache_daftar_kategori(): void
+    {
+        $this->actingAsSeller();
+
+        // Panaskan cache daftar lebih dulu (kondisi nyata saat admin membuka halaman).
+        $this->getJson('/api/v1/catalog/categories/manage')->assertOk();
+
+        $workbook = $this->makeWorkbook([
+            ['kategori import cache', '', '', '', 1, 'ya', 'ya'],
+        ]);
+
+        $this->postJson('/api/v1/excel/category/import', [
+            'file' => new UploadedFile($workbook, 'kategori.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true),
+        ])->assertOk();
+
+        $names = [];
+        $walk = function (array $nodes) use (&$walk, &$names): void {
+            foreach ($nodes as $node) {
+                $names[] = $node['name'];
+                $walk($node['children'] ?? []);
+            }
+        };
+        $walk($this->getJson('/api/v1/catalog/categories/manage')->json('data') ?? []);
+
+        $this->assertContains('kategori import cache', $names, 'Hasil import harus langsung muncul tanpa menunggu cache kedaluwarsa.');
+    }
+
+    public function test_imported_categories_langsung_muncul_di_daftar_manage(): void
+    {
+        $this->actingAsSeller();
+
+        $workbook = $this->makeWorkbook([
+            ['gaya hidup', '', '', '', 1, 'ya', 'ya'],
+            ['gaya hidup', 'aksesori', 'emas', '', 1, 'ya', 'ya'],
+        ]);
+
+        $this->importWorkbook($workbook);
+
+        $response = $this->getJson('/api/v1/catalog/categories/manage')->assertOk();
+
+        $paths = [];
+        $walk = function (array $nodes, array $prefix = []) use (&$walk, &$paths): void {
+            foreach ($nodes as $node) {
+                $path = [...$prefix, $node['name']];
+                $paths[] = implode('/', $path);
+                $walk($node['children'] ?? [], $path);
+            }
+        };
+        $walk($response->json('data') ?? []);
+
+        $this->assertContains('gaya hidup', $paths, 'Kategori level 1 hasil import harus muncul.');
+        $this->assertContains('gaya hidup/aksesori/emas', $paths, 'Kategori level 3 hasil import harus muncul.');
+    }
+
+    public function test_mode_update_tidak_menambah_kategori_baru(): void
+    {
+        $this->actingAsSeller();
+
+        $workbook = $this->makeWorkbook([
+            ['kategori belum ada', '', '', '', 1, 'ya', 'ya'],
+        ]);
+
+        $response = $this->postJson('/api/v1/excel/category/import', [
+            'file' => new UploadedFile($workbook, 'kategori.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true),
+            'import_mode' => 'update',
+        ])->assertOk();
+
+        $this->assertSame(0, (int) $response->json('data.success_count'), 'Mode update tidak boleh membuat data baru.');
+        $this->assertDatabaseMissing('categories', ['name' => 'kategori belum ada']);
+    }
+
     private function importWorkbook(string $path): CategoryImport
     {
         $import = new CategoryImport;

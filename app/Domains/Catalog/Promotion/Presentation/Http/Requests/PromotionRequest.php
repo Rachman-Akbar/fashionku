@@ -33,11 +33,14 @@ final class PromotionRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:150'],
-            'image_url' => ['required', 'url', 'max:2048'],
-            'mobile_image_url' => ['nullable', 'url', 'max:2048'],
-            'click_action' => ['required', Rule::in(['none', 'product', 'category', 'url'])],
+            // Gambar hasil upload bisa berupa URL absolut maupun path storage
+            // relatif (/storage/promotions/...), jadi jangan dipaksa `url`.
+            'image_url' => ['required', 'string', 'max:2048'],
+            'mobile_image_url' => ['nullable', 'string', 'max:2048'],
+            'click_action' => ['required', Rule::in(['none', 'product', 'category', 'voucher', 'promotion', 'page', 'url'])],
             'target_id' => ['nullable', 'integer'],
-            'target_url' => ['nullable', 'url', 'max:2048'],
+            // Bisa URL eksternal atau path internal (/search, /promotions, ...).
+            'target_url' => ['nullable', 'string', 'max:2048'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'is_active' => ['nullable', 'boolean'],
         ];

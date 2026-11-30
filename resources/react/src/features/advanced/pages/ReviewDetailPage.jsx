@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/features/auth/context/AuthContext";
-import { advancedError, useDeleteReview, useUpdateReview } from "@/features/advanced/services/advancedMarketplaceService";
+import { advancedError, useDeleteReview, useManageableProducts, useUpdateReview } from "@/features/advanced/services/advancedMarketplaceService";
+import { useProductById } from "@/features/catalog/product/services/productService";
+import { normalizeSellerProduct } from "@/features/seller/product/services/sellerProductService";
 import { ConfirmDialog } from "@/shared/components/crud/ConfirmDialog";
 import { FormPageLayout } from "@/shared/components/crud/FormPageLayout";
 import { Input } from "@/shared/components/ui/Input";
@@ -44,12 +46,25 @@ function ReviewDetailForm({ row, onClose, onSaved, onDeleted }) {
   const [busy, setBusy] = useState(false);
   const updateMutation = useUpdateReview();
   const deleteMutation = useDeleteReview();
+  // Produk lengkap diperlukan agar editor produk terbuka dengan data utuh
+  // saat mengarahkan admin ke sub tab Review produk tersebut.
+  const productQuery = useProductById(row?.product_id);
+  // Fallback admin: produk nonaktif tidak muncul di endpoint katalog publik.
+  const adminProductsQuery = useManageableProducts(
+    { per_page: 100, ...(row?.product_name ? { search: row.product_name } : {}) },
+    { enabled: admin && !productQuery.data && !productQuery.isLoading },
+  );
+  const editorProduct = useMemo(() => {
+    const direct = productQuery.data?.raw || productQuery.data;
+    if (direct) return normalizeSellerProduct(direct);
+    const match = (adminProductsQuery.data?.rows || []).find((item) => Number(item.id) === Number(row?.product_id));
+    return match ? normalizeSellerProduct(match) : null;
+  }, [adminProductsQuery.data?.rows, productQuery.data, row?.product_id]);
 
   const rawMedia = useMemo(() => mediaItems(row?.media), [row]);
   const media = useMemo(() => rawMedia.map(resolveMediaUrl), [rawMedia]);
   const buyerAvatar = row?.user_avatar || row?.userAvatar || "";
   const productThumb = row?.product_thumbnail || row?.productThumbnail || row?.thumbnail || "";
-  const productSlug = row?.product_slug || row?.productSlug || "";
 
   if (!row) return null;
 
@@ -74,9 +89,10 @@ function ReviewDetailForm({ row, onClose, onSaved, onDeleted }) {
     }
   };
 
-  const handleOpenMarketplace = () => {
-    if (!productSlug) return;
-    navigate(`/products/${productSlug}`);
+  const handleOpenProductReviews = () => {
+    if (!row?.product_id || !editorProduct) return;
+    const target = admin ? "/admin/products" : "/seller/products";
+    navigate(target, { state: { editProduct: editorProduct, initialSection: "review" } });
   };
 
   const handleDelete = async () => {
@@ -102,7 +118,7 @@ function ReviewDetailForm({ row, onClose, onSaved, onDeleted }) {
             onSave={handleSave}
             onDelete={admin ? () => setConfirmOpen(true) : undefined}
             deleteLabel="Hapus Review"
-            extraActions={[{ icon: "storefront", label: "Kunjungi di Marketplace", onClick: handleOpenMarketplace, disabled: !productSlug }]}
+            extraActions={[{ icon: "rate_review", label: "Lihat Review Lainnya", onClick: handleOpenProductReviews, disabled: !editorProduct }]}
           />
         }
       >

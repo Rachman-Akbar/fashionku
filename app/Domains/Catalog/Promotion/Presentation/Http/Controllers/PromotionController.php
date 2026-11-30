@@ -158,11 +158,44 @@ final class PromotionController extends Controller
             return $slug ? '/category/'.ltrim((string) $slug, '/') : '/promotions';
         }
 
+        if ($promotion->clickAction === 'voucher' && $promotion->targetId && Schema::hasTable('vouchers')) {
+            $voucherQuery = DB::table('vouchers')->where('id', $promotion->targetId);
+
+            if (Schema::hasColumn('vouchers', 'deleted_at')) {
+                $voucherQuery->whereNull('deleted_at');
+            }
+
+            $code = $voucherQuery->value('code');
+
+            return $code
+                ? '/promotions?tab=voucher&code='.rawurlencode((string) $code)
+                : '/promotions?tab=voucher';
+        }
+
+        if ($promotion->clickAction === 'promotion' && $promotion->targetId) {
+            return '/promotions?promotion='.$promotion->targetId;
+        }
+
+        if ($promotion->clickAction === 'page' && $promotion->targetUrl) {
+            return $this->normalizeInternalPath((string) $promotion->targetUrl);
+        }
+
         if ($promotion->clickAction === 'url' && $promotion->targetUrl) {
             return $promotion->targetUrl;
         }
 
         return '/promotions';
+    }
+
+    private function normalizeInternalPath(string $value): string
+    {
+        $value = trim($value);
+
+        if ($value === '') {
+            return '/promotions';
+        }
+
+        return str_starts_with($value, '/') ? $value : '/'.ltrim($value, '/');
     }
 
     private function legacyPublicPromotions(): array

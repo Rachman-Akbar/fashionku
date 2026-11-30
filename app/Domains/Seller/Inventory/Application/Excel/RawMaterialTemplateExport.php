@@ -35,7 +35,7 @@ class RawMaterialTemplateExport extends BaseTemplateExport
     {
         return [
             [
-                'BM-001',
+                '',
                 '',
                 'Katun Premium',
                 'meter',
@@ -70,7 +70,7 @@ class RawMaterialTemplateExport extends BaseTemplateExport
     public function getColumnDescriptions(): array
     {
         return [
-            ['kode_bahan', 'Wajib', 'Kode Unik', 'Kode unik bahan baku. Contoh: BM-001. Harus unik per toko.'],
+            ['kode_bahan', 'Opsional', 'Kode Unik', 'Kode unik bahan baku. Kosongkan jika ingin dibuat otomatis oleh sistem. Contoh: BM-001. Harus unik per toko.'],
             ['image', 'Opsional', 'Gambar', 'Gambar bahan baku disematkan di dalam sel ini. Kosongkan jika tidak ada gambar.'],
             ['nama', 'Wajib', 'Teks', 'Nama bahan baku. Contoh: Katun Premium.'],
             ['satuan', 'Wajib', 'Teks', 'Satuan bahan baku. Contoh: meter, rol, pack, kg, pcs.'],

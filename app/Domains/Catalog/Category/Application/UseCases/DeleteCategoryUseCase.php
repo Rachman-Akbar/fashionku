@@ -12,8 +12,13 @@ final class DeleteCategoryUseCase
         private CategoryRepositoryInterface $repository
     ) {}
 
+    /**
+     * Menghapus kategori beserta seluruh turunannya (level 2 dan 3). Menghapus
+     * induk tanpa anak-anaknya akan meninggalkan kategori yatim yang membuat
+     * tree rusak, jadi penghapusan dilakukan sampai ke daun.
+     */
     public function execute(int $id): bool
     {
-        return $this->repository->delete($id);
+        return $this->repository->deleteSubtree($id);
     }
 }

@@ -24,7 +24,7 @@ export const promotionManagementKeys = {
 export function normalizePromotion(row = {}) {
   const action = row.click_action || "none";
   const targetId = row.target_id ? Number(row.target_id) : null;
-  const rawHref = row.resolved_url || (action === "url" ? row.target_url : "/promotions") || "/promotions";
+  const rawHref = row.resolved_url || (["url", "page"].includes(action) ? row.target_url : "/promotions") || "/promotions";
   const href = toAppPath(rawHref, "/promotions");
 
   return {
@@ -53,8 +53,8 @@ function serialize(values) {
     image_url: values.imageUrl,
     mobile_image_url: values.mobileImageUrl || null,
     click_action: values.clickAction || "none",
-    target_id: ["product", "category"].includes(values.clickAction) ? Number(values.targetId) || null : null,
-    target_url: values.clickAction === "url" ? toAppPath(values.targetUrl || "", "") || null : null,
+    target_id: ["product", "category", "voucher", "promotion"].includes(values.clickAction) ? Number(values.targetId) || null : null,
+    target_url: ["url", "page"].includes(values.clickAction) ? toAppPath(values.targetUrl || "", "") || null : null,
     sort_order: Number(values.sortOrder || 0),
     is_active: Boolean(values.isActive),
   };

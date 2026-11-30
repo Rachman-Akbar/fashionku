@@ -225,11 +225,28 @@ class DescriptionSheet implements FromArray, WithTitle, WithStyles
 
         $descriptions = $this->parent->getColumnDescriptions();
         foreach ($descriptions as $desc) {
+            // Template di aplikasi ini memakai bentuk posisi:
+            // [nama_kolom, wajib/opsional, format, keterangan]. Bentuk assoc
+            // tetap didukung supaya tidak ada kolom yang kosong di sheet ini.
+            if (is_array($desc) && array_key_exists('column', $desc)) {
+                $rows[] = [
+                    (string) ($desc['column'] ?? ''),
+                    (string) ($desc['required'] ?? 'Opsional'),
+                    (string) ($desc['format'] ?? 'Teks'),
+                    (string) ($desc['description'] ?? ''),
+                ];
+
+                continue;
+            }
+
+            $values = is_array($desc) ? array_values($desc) : [(string) $desc];
+            $values = array_pad($values, 4, '');
+
             $rows[] = [
-                $desc['column'] ?? '',
-                $desc['required'] ?? 'Opsional',
-                $desc['format'] ?? 'Teks',
-                $desc['description'] ?? '',
+                (string) $values[0],
+                (string) ($values[1] !== '' ? $values[1] : 'Opsional'),
+                (string) ($values[2] !== '' ? $values[2] : 'Teks'),
+                (string) $values[3],
             ];
         }
 

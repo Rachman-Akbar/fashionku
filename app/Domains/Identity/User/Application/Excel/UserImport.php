@@ -190,7 +190,7 @@ class UserImport extends BaseImport
         }
 
         $sheet = $this->spreadsheet->getActiveSheet();
-        $coordinate = $this->getColumnLetter($this->imageColumnIndex) . ($rowNumber + 1);
+        $coordinate = $this->getColumnLetter($this->imageColumnIndex) . $rowNumber;
         $drawings = $sheet->getDrawingCollection();
 
         foreach ($drawings as $drawing) {

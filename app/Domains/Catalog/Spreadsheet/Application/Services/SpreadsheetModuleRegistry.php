@@ -11,7 +11,7 @@ final class SpreadsheetModuleRegistry
             'entity' => 'raw_materials',
             'keyColumn' => 'code',
             'fileKeyColumn' => 'kode_bahan',
-            'required' => ['kode_bahan', 'nama', 'satuan'],
+            'required' => ['nama', 'satuan'],
             'columns' => ['kode_bahan', 'nama', 'satuan', 'stok_awal', 'biaya_satuan', 'stok_minimum', 'aktif'],
         ],
         'product' => [

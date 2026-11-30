@@ -53,7 +53,7 @@ export const PromotionManagementTable = memo(function PromotionManagementTable({
     if (String(key).startsWith("raw:")) return row?.raw?.[String(key).slice(4)];
     if (key === "promotion") return row.name || "";
     if (key === "store") return row.storeName || "Platform";
-    if (key === "target") return `${row.clickAction || ""} ${row.targetId ?? ""} ${row.targetUrl ?? ""}`;
+    if (key === "target") return `${row.clickAction || ""} ${row.targetId ?? ""} ${row.targetUrl ?? ""} ${row.raw?.resolved_url ?? ""}`;
     if (key === "sortOrder") return row.sortOrder;
     if (key === "active") return row.isActive ? "active" : "inactive";
     return row[key] ?? row.raw?.[key];
@@ -107,7 +107,7 @@ export const PromotionManagementTable = memo(function PromotionManagementTable({
     if (column.key.startsWith("raw:")) return <td key={column.key} className="max-w-72 truncate px-4 py-3 text-slate-600">{formatTableValue(resolveTableValue({ raw: row.raw }, column.rawKey))}</td>;
     if (column.key === "promotion") return <td key={column.key} className="px-4 py-3"><p className="font-extrabold text-slate-900">{toTitleCase(row.name)}</p><p className="mt-1 text-xs text-slate-500">{row.badge}</p></td>;
     if (column.key === "store") return <td key={column.key} className="px-4 py-3 font-bold text-slate-700">{toTitleCase(row.storeName) || "Platform"}</td>;
-    if (column.key === "target") return <td key={column.key} className="px-4 py-3 text-slate-600"><span className="capitalize">{row.clickAction}</span>{row.targetId ? ` #${row.targetId}` : row.targetUrl ? <p className="max-w-[220px] truncate text-xs text-slate-400">{row.targetUrl}</p> : null}</td>;
+    if (column.key === "target") return <td key={column.key} className="px-4 py-3 text-slate-600"><span className="capitalize">{row.clickAction}</span>{row.targetId ? ` #${row.targetId}` : null}{(row.targetUrl || row.raw?.resolved_url) ? <p className="max-w-[220px] truncate text-xs text-slate-400">{row.targetUrl || row.raw?.resolved_url}</p> : null}</td>;
     if (column.key === "image") return <td key={column.key} className="px-4 py-3"><img src={row.imageUrl} alt={row.name} className="h-12 w-24 bg-slate-100 object-cover" loading="lazy" /></td>;
     if (column.key === "mobileImage") return <td key={column.key} className="px-4 py-3"><img src={row.mobileImageUrl} alt="" className="h-12 w-20 bg-slate-100 object-cover" loading="lazy" /></td>;
     if (column.key === "sortOrder") return <td key={column.key} className="px-4 py-3 text-right text-slate-600">{row.sortOrder}</td>;

@@ -265,6 +265,19 @@ export default function AdminCategoryPage() {
   // halaman terpisah, supaya perilakunya konsisten dengan tab lain.
   const tabs = usePanelTabs();
   const plottingTab = tabs?.activeTab?.type === "category-plotting" ? tabs.activeTab : null;
+  // Tab operasi (Import Excel, Plotting, dsb.) menampilkan halamannya sendiri.
+  // Konten daftar/form harus disembunyikan, kalau tidak halaman tab operasi
+  // terdorong ke bawah tabel dan terlihat "tertutup" (tidak bisa diakses).
+  const activeTabType = tabs?.activeTab?.type || "";
+  const operationTabActive = Boolean(activeTabType) && !["list", "create", "edit"].includes(activeTabType);
+
+  // Saat pindah ke tab operasi, gulir area konten kembali ke atas supaya
+  // halaman tab (import/plotting) langsung terlihat, bukan sisa posisi tabel.
+  useEffect(() => {
+    if (!operationTabActive) return;
+    const scroller = document.getElementById("panel-editor-root")?.parentElement;
+    if (scroller && typeof scroller.scrollTo === "function") scroller.scrollTo({ top: 0 });
+  }, [activeTabType, operationTabActive]);
   const plottingTabs = useMemo(
     () => (tabs?.allTabs || []).filter((tab) => tab.type === "category-plotting"),
     [tabs?.allTabs],
@@ -404,7 +417,9 @@ export default function AdminCategoryPage() {
   // seperti tabel produk/pesanan. Urutan & lebar disimpan di localStorage.
   const tableLayout = useTableColumnLayout({
     storageKey: "admin-categories-table",
-    columns: visibleColumns.map((column) => ({ ...column, width: column.key === "name" ? 280 : 160 })),
+    // Lebar default mengikuti tabel produk: nama lebih lebar, kolom lain 190px
+    // supaya label + tombol filter + pegangan resize tidak berhimpit.
+    columns: visibleColumns.map((column) => ({ ...column, width: column.key === "name" ? 280 : 190 })),
     preferredOrder: columnVisibility.visibleKeys,
     onOrderChange: columnVisibility.syncVisibleOrder,
   });
@@ -476,6 +491,21 @@ export default function AdminCategoryPage() {
   const toggleAllExpanded = () => {
     setExpandedIds(allExpanded ? new Set() : new Set(expandableIds));
   };
+
+  // Jumlah seluruh turunan (anak, cucu, dst) dari satu kategori. Dipakai untuk
+  // memberi tahu dampak cascade saat induk dihapus.
+  const descendantsOf = useCallback((id) => {
+    let total = 0;
+    const stack = [...(categoryTree.childrenByParent.get(String(id)) || [])];
+
+    while (stack.length) {
+      const node = stack.pop();
+      total += 1;
+      for (const child of categoryTree.childrenByParent.get(String(node.id)) || []) stack.push(child);
+    }
+
+    return total;
+  }, [categoryTree]);
 
   const treeRows = useMemo(() => {
     const flattened = [];
@@ -605,10 +635,17 @@ export default function AdminCategoryPage() {
   // penghapusan kategori tidak pernah benar-benar dijalankan.
   const remove = async (target = deleteTarget) => {
     if (!target) return;
+
+    // Menghapus induk ikut menghapus seluruh turunannya (cascade). Jumlah
+    // turunan ditampilkan di konfirmasi supaya admin tahu dampaknya.
+    const descendants = descendantsOf(target.id);
+
     setDeleteTarget(target);
     const confirmed = await confirmDelete({
       title: "Hapus Kategori",
-      text: `Kategori "${target.name}" akan dihapus.`,
+      text: descendants
+        ? `Kategori "${target.name}" beserta ${descendants} subkategori di dalamnya akan dihapus.`
+        : `Kategori "${target.name}" akan dihapus.`,
     });
     if (!confirmed.isConfirmed) {
       setDeleteTarget(null);
@@ -642,7 +679,7 @@ export default function AdminCategoryPage() {
 
   return (
     <>
-      <div className={plottingTab ? "hidden" : ""}>
+      <div className={operationTabActive ? "hidden" : ""} data-category-page-body>
       {editor.open ? (
         <CategoryFormPage
           key={editor.activeTab?.id || "category-form"}
@@ -689,7 +726,12 @@ export default function AdminCategoryPage() {
                 selection={selection}
                 rows={rows}
                 onRefresh={() => categoriesQuery.refetch()}
-                onCompleted={() => {}}
+                onCompleted={() => {
+                  // Setelah import selesai: bersihkan pencarian dan muat ulang
+                  // supaya data hasil import langsung terlihat di tabel.
+                  setQuery("");
+                  categoriesQuery.refetch();
+                }}
                 getRowId={(row) => row.id}
                 allowImport={true}
                 allowExport={true}
@@ -728,8 +770,11 @@ export default function AdminCategoryPage() {
               <div>
                 <TopScrollbar {...hScroll} visible={hScroll.hasOverflow} width={hScroll.metrics.scrollWidth} />
                 <div ref={hScroll.scrollRef} onScroll={hScroll.handleTableScroll} className="w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain [overflow-y:clip] border border-slate-200 bg-white">
-                  <table className="table-fixed border-collapse text-left text-sm" style={{ width: Math.max(tableLayout.totalWidth + 40 + (selection.enabled ? 44 : 0), 760), minWidth: "100%" }}>
-                    <InteractiveColGroup columns={tableLayout.orderedColumns} getColumnStyle={tableLayout.getColumnStyle} leadingWidth={40 + (selection.enabled ? 44 : 0)} />
+                  <table className="table-fixed border-collapse text-left text-sm" style={{ width: Math.max(tableLayout.totalWidth + 40 + (selection.enabled ? 44 : 0), 840), minWidth: "100%" }}>
+                    {/* Satu <col> per kolom: [checkbox seleksi] [tombol buka/tutup] [kolom data…].
+                        Sebelumnya hanya ada satu col pendahulu untuk dua <th>, sehingga lebar
+                        semua kolom bergeser dan header tidak sejajar dengan isi tabel. */}
+                    <InteractiveColGroup columns={tableLayout.orderedColumns} getColumnStyle={tableLayout.getColumnStyle} leadingWidths={[selection.enabled ? 44 : 0, 40]} />
                     <thead className="sticky top-[var(--list-toolbar-h,0px)] z-20 bg-slate-50">
                       <tr className="bg-slate-50">
                         <TableSelectionHeader enabled={selection.enabled} checked={selection.allSelected} onToggle={selection.toggleAll} />
@@ -761,7 +806,7 @@ export default function AdminCategoryPage() {
                             dropTarget={tableLayout.dropKey === column.key}
                             onClearAllFilters={filterState.resetFilters}
                             onResetSort={filterState.resetSort}
-                            className="bg-slate-50 px-4 py-3 text-[11px] uppercase tracking-[0.18em] text-slate-400 shadow-[inset_0_-1px_0_0_#e2e8f0]"
+                            className="bg-slate-50 shadow-[inset_0_-1px_0_0_#e2e8f0]"
                           />
                         ))}
                       </tr>

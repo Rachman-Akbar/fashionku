@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useMemo, useState } from "react";
 import { resolveMediaUrl } from "@/core/utils/mediaUrl";
 import { cn } from "@/shared/utils/utils";
 
@@ -14,10 +14,36 @@ function parentKeyOf(row) {
   return row?.parentId === null || row?.parentId === undefined || row?.parentId === "" ? null : String(row.parentId);
 }
 
+function CollapseButton({ collapsed, title, onClick, size = "md" }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-expanded={!collapsed}
+      aria-label={title}
+      title={title}
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-[6px] text-slate-500 ring-1 ring-inset ring-slate-200 hover:bg-white hover:text-slate-900",
+        size === "sm" ? "h-7 w-7" : "h-8 w-8",
+      )}
+    >
+      <span
+        className={cn(
+          "material-symbols-outlined leading-none transition-transform duration-200",
+          size === "sm" ? "text-[16px]" : "text-[18px]",
+          collapsed ? "-rotate-90" : "rotate-0",
+        )}
+      >
+        expand_more
+      </span>
+    </button>
+  );
+}
+
 /**
  * Tampilan kartu kategori per level:
- *  - setiap kategori level 1 menjadi satu container/section,
- *  - kategori level 2 ditampilkan sebagai carousel (geser horizontal),
+ *  - setiap kategori level 1 menjadi satu container/section (bisa ditutup),
+ *  - kategori level 2 ditampilkan sebagai carousel (bisa ditutup satu-satu),
  *  - kategori level 3 tampil di dalam container level 2-nya.
  */
 export function CategoryLevelGrid({
@@ -28,7 +54,9 @@ export function CategoryLevelGrid({
   onEdit,
   emptyText = "Kategori belum tersedia.",
 }) {
-  const carouselRefs = useRef(new Map());
+  // Container level 1 & kartu level 2 yang sedang ditutup.
+  const [closedRootIds, setClosedRootIds] = useState(() => new Set());
+  const [closedLevel2Ids, setClosedLevel2Ids] = useState(() => new Set());
 
   const { roots, childrenByParent } = useMemo(() => {
     const byId = new Map(rows.map((row) => [String(row.id), row]));
@@ -52,6 +80,27 @@ export function CategoryLevelGrid({
     return { roots: sortRows(level1), childrenByParent: map };
   }, [rows]);
 
+  const allLevel2Ids = useMemo(() => {
+    const ids = [];
+    for (const root of roots) {
+      for (const child of childrenByParent.get(String(root.id)) || []) ids.push(String(child.id));
+    }
+    return ids;
+  }, [childrenByParent, roots]);
+
+  const toggleIn = (setter, id) => {
+    const key = String(id);
+    setter((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const everyLevel2Closed = allLevel2Ids.length > 0 && allLevel2Ids.every((id) => closedLevel2Ids.has(id));
+  const everyLevel2Open = allLevel2Ids.length > 0 && allLevel2Ids.every((id) => !closedLevel2Ids.has(id));
+
   if (!roots.length) {
     return (
       <div className="border border-slate-200 bg-white p-8 text-center text-sm font-semibold text-slate-500">
@@ -67,20 +116,47 @@ export function CategoryLevelGrid({
     else onEdit?.(row);
   };
 
-  const scrollCarousel = (id, direction) => {
-    const node = carouselRefs.current.get(String(id));
-    if (!node) return;
-    node.scrollBy({ left: direction * Math.max(280, node.clientWidth * 0.8), behavior: "smooth" });
-  };
-
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
+      {/* Kendali buka/tutup semua kartu level 2 (2 ikon mata). */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-400">Kartu level 2</span>
+        <button
+          type="button"
+          onClick={() => setClosedLevel2Ids(new Set())}
+          disabled={!allLevel2Ids.length || everyLevel2Open}
+          aria-label="Buka semua kartu level 2"
+          title="Buka semua kartu level 2"
+          className="flex h-8 items-center gap-1 rounded-[6px] bg-white px-2 text-[11px] font-bold text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50 hover:text-slate-900 disabled:cursor-default disabled:opacity-40"
+        >
+          <span className="material-symbols-outlined text-[18px] leading-none">visibility</span>
+          Buka
+        </button>
+        <button
+          type="button"
+          onClick={() => setClosedLevel2Ids(new Set(allLevel2Ids))}
+          disabled={!allLevel2Ids.length || everyLevel2Closed}
+          aria-label="Tutup semua kartu level 2"
+          title="Tutup semua kartu level 2"
+          className="flex h-8 items-center gap-1 rounded-[6px] bg-white px-2 text-[11px] font-bold text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50 hover:text-slate-900 disabled:cursor-default disabled:opacity-40"
+        >
+          <span className="material-symbols-outlined text-[18px] leading-none">visibility_off</span>
+          Tutup
+        </button>
+      </div>
+
       {roots.map((root) => {
         const level2 = childrenByParent.get(String(root.id)) || [];
+        const rootClosed = closedRootIds.has(String(root.id));
 
         return (
           <section key={root.id} className="rounded-[10px] border border-slate-200 bg-white">
             <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-3">
+              <CollapseButton
+                collapsed={rootClosed}
+                title={rootClosed ? `Buka container ${root.name}` : `Tutup container ${root.name}`}
+                onClick={() => toggleIn(setClosedRootIds, root.id)}
+              />
               <span className="flex h-6 items-center rounded bg-emerald-50 px-1.5 text-[10px] font-extrabold uppercase tracking-wide text-emerald-700 ring-1 ring-inset ring-emerald-100">
                 Level 1
               </span>
@@ -105,38 +181,13 @@ export function CategoryLevelGrid({
               <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-500 ring-1 ring-inset ring-slate-200">
                 {level2.length} subkategori
               </span>
-              {level2.length > 1 ? (
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    aria-label={`Geser subkategori ${root.name} ke kiri`}
-                    onClick={() => scrollCarousel(root.id, -1)}
-                    className="flex h-7 w-7 items-center justify-center rounded-[6px] text-slate-500 ring-1 ring-inset ring-slate-200 hover:bg-white hover:text-slate-900"
-                  >
-                    <span className="material-symbols-outlined text-[16px] leading-none">chevron_left</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Geser subkategori ${root.name} ke kanan`}
-                    onClick={() => scrollCarousel(root.id, 1)}
-                    className="flex h-7 w-7 items-center justify-center rounded-[6px] text-slate-500 ring-1 ring-inset ring-slate-200 hover:bg-white hover:text-slate-900"
-                  >
-                    <span className="material-symbols-outlined text-[16px] leading-none">chevron_right</span>
-                  </button>
-                </div>
-              ) : null}
             </header>
 
-            {level2.length ? (
-              <div
-                ref={(node) => {
-                  if (node) carouselRefs.current.set(String(root.id), node);
-                  else carouselRefs.current.delete(String(root.id));
-                }}
-                className="flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 py-3"
-              >
+            {rootClosed ? null : level2.length ? (
+              <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 py-3">
                 {level2.map((level2Row) => {
                   const level3 = childrenByParent.get(String(level2Row.id)) || [];
+                  const level2Closed = closedLevel2Ids.has(String(level2Row.id));
 
                   return (
                     <article
@@ -147,6 +198,12 @@ export function CategoryLevelGrid({
                       )}
                     >
                       <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2">
+                        <CollapseButton
+                          size="sm"
+                          collapsed={level2Closed}
+                          title={level2Closed ? `Buka kartu ${level2Row.name}` : `Tutup kartu ${level2Row.name}`}
+                          onClick={() => toggleIn(setClosedLevel2Ids, level2Row.id)}
+                        />
                         <span className="flex h-5 items-center rounded bg-sky-50 px-1.5 text-[10px] font-extrabold uppercase tracking-wide text-sky-700 ring-1 ring-inset ring-sky-100">
                           L2
                         </span>
@@ -170,7 +227,7 @@ export function CategoryLevelGrid({
                         </span>
                       </div>
 
-                      {level3.length ? (
+                      {level2Closed ? null : level3.length ? (
                         <ul className="flex-1 divide-y divide-slate-100">
                           {level3.map((level3Row) => (
                             <li key={level3Row.id}>

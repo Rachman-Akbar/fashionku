@@ -7,9 +7,10 @@ namespace App\Domains\Seller\Inventory\Application\Excel;
 use App\Domains\Seller\Inventory\Infrastructure\Persistence\Models\RawMaterialModel;
 use App\Domains\Shared\Excel\Application\Exports\BaseExport;
 use App\Domains\Shared\Excel\Application\Imports\BaseImport;
+use App\Domains\Shared\Excel\Application\Services\SheetImageExtractor;
 use App\Domains\Shared\Excel\Application\Templates\BaseTemplateExport;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Columns\Image as ImageColumn;
 use Maatwebsite\Excel\Concerns\Importable;
 use Maatwebsite\Excel\Concerns\WithColumns;
@@ -31,6 +32,17 @@ class RawMaterialImport extends BaseImport implements WithColumns, WithEvents
 
     public $spreadsheet;
 
+    /** Pembaca gambar sheet (sama dengan modul Product). */
+    private SheetImageExtractor $images;
+
+    /** Peringatan non-fatal (mis. gambar gagal dibaca) yang tetap ditampilkan ke pengguna. */
+    private array $warnings = [];
+
+    public function __construct()
+    {
+        $this->images = new SheetImageExtractor;
+    }
+
     public function model(): string
     {
         return RawMaterialModel::class;
@@ -49,7 +61,7 @@ class RawMaterialImport extends BaseImport implements WithColumns, WithEvents
     public function rules(): array
     {
         return [
-            'kode_bahan' => 'required|string|max:100',
+            'kode_bahan' => 'nullable|string|max:100',
             'nama' => 'required|string|max:255',
             'satuan' => 'required|string|max:50',
             'stok_awal' => 'nullable|numeric|min:0',
@@ -63,10 +75,7 @@ class RawMaterialImport extends BaseImport implements WithColumns, WithEvents
     {
         $errors = [];
 
-        if (empty($row['kode_bahan'])) {
-            $errors['kode_bahan'] = 'Kode bahan wajib diisi';
-        }
-
+        // kode_bahan opsional — dibuat otomatis oleh sistem jika kosong
         if (empty($row['nama'])) {
             $errors['nama'] = 'Nama bahan wajib diisi';
         }
@@ -90,6 +99,7 @@ class RawMaterialImport extends BaseImport implements WithColumns, WithEvents
                 $import = $event->getConcernable();
                 if ($import instanceof self) {
                     $import->spreadsheet = $event->getReader()->getDelegate();
+                    $import->indexDrawings();
                 }
             },
             AfterImport::class => function (): void {
@@ -100,8 +110,76 @@ class RawMaterialImport extends BaseImport implements WithColumns, WithEvents
 
     public function setWorkbookPath(string $workbookPath): void
     {
-        // Kompatibilitas dengan ExcelController yang memanggil setWorkbookPath
-        // agar gambar tersemat dalam sel terbaca oleh PhpSpreadsheet.
+        // Diperlukan agar gambar tersemat / gambar dalam sel WPS terbaca.
+        $this->images->setWorkbookPath($workbookPath);
+    }
+
+    /**
+     * Tentukan kolom gambar dari heading 'image' dan indeks gambar tersemat
+     * (drawing) pada sheet yang diimpor. Tanpa ini reader memakai mode read-only
+     * dan gambar hilang, atau gambar yang bergeser sedikit dari selnya diabaikan.
+     */
+    public function indexDrawings(): void
+    {
+        if (! $this->spreadsheet instanceof Spreadsheet) {
+            return;
+        }
+
+        $sheet = $this->spreadsheet->getSheet(0) ?? $this->spreadsheet->getActiveSheet();
+        $this->imageColumnIndex = $this->images->index($sheet, $this->imageColumnIndex);
+    }
+
+    /**
+     * Peringatan non-fatal (mis. gambar gagal dibaca) agar baris tetap masuk
+     * tetapi pengguna tahu apa yang perlu diperbaiki.
+     *
+     * @return array<int, array{row: int, message: string}>
+     */
+    public function getWarnings(): array
+    {
+        return $this->warnings;
+    }
+
+    private function recordWarning(int $rowNumber, string $message): void
+    {
+        $this->warnings[] = [
+            'row' => $rowNumber,
+            'message' => "Baris {$rowNumber}: {$message}",
+        ];
+        \Illuminate\Support\Facades\Log::warning("Raw material import row {$rowNumber}: {$message}");
+    }
+
+    protected function processRow(Collection $row, int $rowNumber): void
+    {
+        $data = $row->toArray();
+        $data = $this->normalizeData($data);
+
+        // Kode bahan opsional — generate otomatis jika kosong
+        $key = strtolower(trim($this->uniqueKey()));
+        if (empty($data[$key] ?? null)) {
+            $data[$key] = 'BHN-' . now()->format('YmdHis') . '-' . strtoupper(Str::random(4));
+        }
+
+        $uniqueValue = $this->getUniqueValue($data);
+        if (! $uniqueValue) {
+            throw new \InvalidArgumentException("Unique key '{$this->uniqueKey()}' is required");
+        }
+
+        $existing = $this->findExisting($uniqueValue);
+
+        $payload = $this->preparePayload($data, $existing);
+
+        if ($this->extractImages) {
+            $this->extractAndSaveImage($rowNumber, $payload, $data);
+        }
+
+        $this->resolveRelations($payload);
+
+        if ($existing) {
+            $existing->update($payload);
+        } else {
+            $this->model()::create($payload);
+        }
     }
 
     protected function preparePayload(array $data, $existing = null): array
@@ -128,76 +206,35 @@ class RawMaterialImport extends BaseImport implements WithColumns, WithEvents
         return in_array($value, ['ya', 'true', '1', 'yes'], true);
     }
 
-    protected function extractAndSaveImage(int $rowNumber, array &$payload): void
+    protected function extractAndSaveImage(int $rowNumber, array &$payload, array $data = []): void
     {
-        if (! isset($this->spreadsheet)) {
-            return;
-        }
+        $source = $this->images->embeddedSourceAt($rowNumber);
+        $fromCellValue = false;
 
-        $sheet = $this->spreadsheet->getActiveSheet();
-        $coordinate = $this->getColumnLetter($this->imageColumnIndex) . ($rowNumber + 1);
-        $drawings = $sheet->getDrawingCollection();
-
-        foreach ($drawings as $drawing) {
-            if ($drawing->getCoordinates() === $coordinate) {
-                $imagePath = $this->saveDrawing($drawing, $rowNumber);
-                if ($imagePath) {
-                    $payload['image'] = $imagePath;
-                }
-                break;
+        // Tidak semua file menyematkan gambar sebagai drawing: hasil export dan
+        // file buatan pengguna sering hanya berisi URL/path di kolom gambar.
+        if ($source === null) {
+            $cellValue = $data['image'] ?? null;
+            if (! is_string($cellValue) || trim($cellValue) === '') {
+                return;
             }
-        }
-    }
+            $cellValue = trim($cellValue);
+            if ($this->images->isWpsCellImageFormula($cellValue)) {
+                $this->recordWarning($rowNumber, 'Gambar dalam sel (format WPS DISPIMG) tidak dapat dibaca dari file. Salin gambar sebagai gambar biasa atau isi URL/path gambar.');
 
-    protected function saveDrawing($drawing, int $rowNumber): ?string
-    {
+                return;
+            }
+            $source = $cellValue;
+            $fromCellValue = true;
+        }
+
         try {
-            $extension = $this->getExtension($drawing);
-            $filename = 'rawmaterial_import_' . $rowNumber . '_' . time() . '.' . $extension;
-            $path = $this->imageStoragePath . '/' . $filename;
-
-            if ($drawing instanceof \PhpOffice\PhpSpreadsheet\Worksheet\MemoryDrawing) {
-                $content = $drawing->getImageResource();
-                if ($content) {
-                    Storage::disk('public')->put($path, $content);
-                    return $path;
-                }
-            } else {
-                $sourcePath = $drawing->getPath();
-                if ($sourcePath && file_exists($sourcePath)) {
-                    $content = file_get_contents($sourcePath);
-                    Storage::disk('public')->put($path, $content);
-                    return $path;
-                }
-            }
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning("Failed to save image for row {$rowNumber}: " . $e->getMessage());
+            $contents = $fromCellValue
+                ? $this->images->contentsFromCellValue($source, $rowNumber)
+                : $this->images->contentsFromEmbedded($source, $rowNumber, is_string($source));
+            $payload['image'] = $this->images->store($contents, $this->imageStoragePath, $rowNumber);
+        } catch (\Throwable $exception) {
+            $this->recordWarning($rowNumber, 'Gambar tidak dapat diimpor: ' . $exception->getMessage());
         }
-
-        return null;
-    }
-
-    protected function getExtension($drawing): string
-    {
-        if ($drawing instanceof \PhpOffice\PhpSpreadsheet\Worksheet\MemoryDrawing) {
-            return 'png';
-        }
-
-        $path = $drawing->getPath();
-        if ($path) {
-            return pathinfo($path, PATHINFO_EXTENSION) ?: 'png';
-        }
-
-        return 'png';
-    }
-
-    protected function getColumnLetter(int $index): string
-    {
-        $letter = '';
-        while ($index >= 0) {
-            $letter = chr(65 + ($index % 26)) . $letter;
-            $index = intdiv($index, 26) - 1;
-        }
-        return $letter;
     }
 }

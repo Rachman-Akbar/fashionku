@@ -24,7 +24,7 @@ import { ImageFilePicker } from "@/shared/components/form/ImageFilePicker";
 import { EditorTabs } from "@/shared/components/ui/EditorTabs";
 import { MaterialStockHistory } from "@/features/advanced/components/MaterialStockHistory";
 import { useViewMode } from "@/shared/hooks/useViewMode";
-import { useEntityEditor, useRefreshOnListActivation } from "@/shared/hooks";
+import { useEntityEditor, useRefreshOnListActivation, useTableSelection, useColumnVisibility } from "@/shared/hooks";
 import { resolveMediaUrl } from "@/core/utils/mediaUrl";
 import { toastError, toastSuccess } from "@/shared/utils/userFeedback";
 import { ExcelActionButtons } from "@/shared/excel";
@@ -54,7 +54,6 @@ export default function BahanBakuPage() {
   const editor = useEntityEditor({ getEditLabel: (row) => row.name || row.code || "Bahan Baku" });
   const [materialAdjust, setMaterialAdjust] = useState(null);
   const [materialDelete, setMaterialDelete] = useState(null);
-  const [materialSelected, setMaterialSelected] = useState(new Set());
   const [extraUnits, setExtraUnits] = useState([]);
   const [delta, setDelta] = useState("");
   const [stockReference, setStockReference] = useState("");
@@ -70,7 +69,12 @@ export default function BahanBakuPage() {
 
   const materialRows = useMemo(() => materials.data?.rows || [], [materials.data?.rows]);
   useRefreshOnListActivation({ isListActive: editor.isListActive, listRevision: editor.listRevision, refetch: materials.refetch });
-  const materialAllSelected = materialRows.length > 0 && materialSelected.size === materialRows.length;
+  // Pemilihan baris memakai hook yang sama dengan halaman Product: mode
+  // pemilihan (enabled) terpisah dari baris terpilih (selectedIds). Sebelumnya
+  // enabled dikaitkan dengan jumlah baris terpilih sehingga membuka mode
+  // pemilihan langsung menyeleksi semua dan menekan header checkbox malah
+  // mematikan mode.
+  const selection = useTableSelection(materialRows);
   const unitOptions = useMemo(() => {
     const seen = new Set();
     const options = [];
@@ -86,15 +90,6 @@ export default function BahanBakuPage() {
     extraUnits.forEach(feed);
     return options;
   }, [materialRows, extraUnits]);
-
-  const toggleMaterialRow = (id) => setMaterialSelected((current) => {
-    const next = new Set(current);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    return next;
-  });
-
-  const toggleMaterialAll = () => setMaterialSelected((current) => (materialRows.length && current.size === materialRows.length ? new Set() : new Set(materialRows.map((row) => row.id))));
 
   const createUnit = async (name) => {
     const clean = String(name || "").trim();
@@ -214,6 +209,12 @@ export default function BahanBakuPage() {
     }),
   ];
 
+  // Visibilitas & urutan kolom dikelola langsung halaman (sama seperti halaman
+  // Product), lalu diteruskan eksplisit ke ModuleFrame (toolbar "Pilih kolom")
+  // dan DataGrid. Pendekatan ini menggantikan registrasi context yang rapuh
+  // ketika kolom dinamis (timestamp/soft delete) berubah.
+  const columnVisibility = useColumnVisibility(materialColumns, "inventory.raw-materials-v2");
+
   const materialCard = {
     title: (row) => row.name || row.code || "Bahan Baku",
     subtitle: (row) => row.code || "-",
@@ -278,7 +279,7 @@ export default function BahanBakuPage() {
     try {
       await deleteMaterial.mutateAsync(materialDelete.id);
       setMaterialDelete(null);
-      setMaterialSelected(new Set());
+      selection.clear();
       if (editor.entity && String(editor.entity.id) === String(materialDelete.id)) editor.close({ force: true });
       toastSuccess("Hapus Bahan Baku", `Bahan baku ${materialDelete.name || materialDelete.code} berhasil dihapus.`);
       materials.refetch();
@@ -412,17 +413,24 @@ export default function BahanBakuPage() {
         totalTitle={totalMaterials?.totalTitle}
         onCreate={() => openMaterial(null)}
         createLabel="Bahan Baku"
-        selectionEnabled={materialSelected.size > 0}
-        selectedCount={materialSelected.size}
-        onToggleSelection={() => (materialSelected.size ? setMaterialSelected(new Set()) : setMaterialSelected(new Set(materialRows.map((row) => row.id))))}
+        selectionEnabled={selection.enabled}
+        selectedCount={selection.selectedCount}
+        onToggleSelection={selection.toggleEnabled}
         bulkActions={[]}
+        columns={columnVisibility.allColumns}
+        visibleColumns={columnVisibility.visibleKeys}
+        onToggleColumn={columnVisibility.toggleColumn}
+        onShowAllColumns={columnVisibility.showAll}
+        onResetColumns={columnVisibility.reset}
+        onApplyDefaultColumns={columnVisibility.applyAsDefault}
+        onMoveColumn={columnVisibility.moveColumn}
         viewMode={viewMode}
         onChangeViewMode={setViewMode}
         extraActions={
           <ExcelActionButtons
             module="raw-material"
             label="Bahan Baku"
-            selection={{ enabled: materialSelected.size > 0, selectedCount: materialSelected.size, selectedRows: materialRows.filter((row) => materialSelected.has(row.id)), toggleEnabled: () => (materialSelected.size ? setMaterialSelected(new Set()) : setMaterialSelected(new Set(materialRows.map((row) => row.id)))) }}
+            selection={selection}
             rows={materialRows}
             onRefresh={() => { materials.refetch(); }}
             onCompleted={() => {}}
@@ -433,7 +441,7 @@ export default function BahanBakuPage() {
           />
         }
       >
-        <DataGrid viewMode={viewMode} card={materialCard} storageKey="inventory.raw-materials-v2" onFilterStateChange={totalMaterials.onFilterStateChange} columns={materialColumns} rows={materialRows} emptyText="Bahan baku belum tersedia." onRowClick={(row) => (row.id ? openMaterial(row) : undefined)} selectionEnabled={materialSelected.size > 0} selectedIds={materialSelected} allSelected={materialAllSelected} onToggleRow={toggleMaterialRow} onToggleAll={toggleMaterialAll} />
+        <DataGrid viewMode={viewMode} card={materialCard} storageKey="inventory.raw-materials-v2" columnVisibility={columnVisibility} onFilterStateChange={totalMaterials.onFilterStateChange} columns={materialColumns} rows={materialRows} emptyText="Bahan baku belum tersedia." onRowClick={(row) => (row.id ? openMaterial(row) : undefined)} selectionEnabled={selection.enabled} selectedIds={selection.selectedIds} allSelected={selection.allSelected} onToggleRow={selection.toggleRow} onToggleAll={selection.toggleAll} />
       </ModuleFrame> : null}
 
       <FormModal presentation="page" open={Boolean(materialForm)} title={materialForm?.id ? "Edit Bahan Baku" : "Data Baru Bahan Baku"} onClose={() => { setMaterialForm(null); setMaterialInitial(null); }} onSubmit={submitMaterial} busy={saveMaterial.isPending} dirty={materialDirty} submitLabel="Simpan" onDelete={materialForm?.id ? () => { setMaterialDelete(materialForm); setMaterialForm(null); setMaterialInitial(null); } : undefined} extraActions={materialForm?.id ? [{ icon: "add_box", label: "Stock / Restock", tone: "teal", onClick: openMaterialStock }] : []}

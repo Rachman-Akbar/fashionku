@@ -126,6 +126,13 @@ final class EloquentCategoryRepository implements CategoryRepositoryInterface
         return false;
     }
 
+    public function hasChildren(int $id): bool
+    {
+        return CategoryModel::query()
+            ->where('parent_id', $id)
+            ->exists();
+    }
+
     public function maxDepthFrom(int $categoryId): int
     {
         $childIds = CategoryModel::query()
@@ -186,6 +193,53 @@ final class EloquentCategoryRepository implements CategoryRepositoryInterface
         return CategoryMapper::toEntity(
             $model->refresh()->load('childrenTree')
         );
+    }
+
+    /**
+     * Hapus kategori beserta SELURUH turunannya (level 2 dan 3). Dipakai oleh
+     * DeleteCategoryUseCase supaya tidak ada kategori anak yang yatim.
+     */
+    public function deleteSubtree(int $id): bool
+    {
+        $model = CategoryModel::query()->find($id);
+
+        if (! $model) {
+            return false;
+        }
+
+        $ids = $this->subtreeIds($id);
+        $deleted = CategoryModel::query()->whereIn('id', $ids)->delete() > 0;
+
+        if ($deleted) {
+            $this->clearCache();
+        }
+
+        return (bool) $deleted;
+    }
+
+    /** @return array<int, int> id kategori ini + semua turunannya */
+    private function subtreeIds(int $id): array
+    {
+        $ids = [$id];
+        $queue = [$id];
+
+        while ($queue !== []) {
+            $current = (int) array_shift($queue);
+            $children = CategoryModel::query()
+                ->where('parent_id', $current)
+                ->pluck('id')
+                ->all();
+
+            foreach ($children as $child) {
+                $childId = (int) $child;
+                if (! in_array($childId, $ids, true)) {
+                    $ids[] = $childId;
+                    $queue[] = $childId;
+                }
+            }
+        }
+
+        return $ids;
     }
 
     public function delete(int $id): bool
@@ -374,6 +428,18 @@ final class EloquentCategoryRepository implements CategoryRepositoryInterface
         }
 
         return $roots;
+    }
+
+    /**
+     * Pembersih cache tree kategori yang bisa dipanggil dari luar repository.
+     * Dipakai jalur tulis yang tidak lewat `save()` (mis. import Excel lewat
+     * CategoryTreeService), supaya data baru langsung terlihat di admin.
+     */
+    public static function forgetTreeCache(): void
+    {
+        Cache::forget(self::CACHE_KEY_TREE_MANAGE);
+        Cache::forget(self::CACHE_KEY_TREE_ACTIVE);
+        Cache::forget(self::CACHE_KEY_MENU_ACTIVE);
     }
 
     private function clearCache(): void

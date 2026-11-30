@@ -11,18 +11,44 @@ import { useQuery } from "@tanstack/react-query";
 import { getSellerProducts } from "@/features/seller/product/services/sellerProductService";
 import { getPublicCatalogProducts } from "@/features/catalog/product/services/productService";
 import {
+  getAdminPromotions,
   getPromotionError,
+  getSellerPromotions,
   useCreateAdminPromotion,
   useCreateSellerPromotion,
   useUpdateAdminPromotion,
   useUpdateSellerPromotion,
 } from "@/features/catalog/promotion/services/promotionManagementService";
+import { useActiveVouchers } from "@/features/order/voucher/services/voucherService";
 import { toTitleCase } from "@/shared/utils/textFormatter";
 import { useNotificationCenter } from "@/shared/notifications/NotificationCenterContext";
 import { getRelationQuickCreateError, useQuickCreateCategory } from "@/shared/services/relationQuickCreateService";
 import { useRelationCreateTab } from "@/shared/hooks/useRelationCreateTab";
 import { useFormDirty } from "@/shared/hooks/useFormDirty";
 import { toastError } from "@/shared/utils/userFeedback";
+
+const MARKETPLACE_PAGES = [
+  { value: "/", label: "Beranda marketplace" },
+  { value: "/search", label: "Pencarian produk" },
+  { value: "/promotions", label: "Daftar promosi" },
+  { value: "/promotions?tab=voucher", label: "Daftar voucher" },
+  { value: "/toko-kami", label: "Tentang toko" },
+  { value: "/cart", label: "Keranjang & pesanan" },
+  { value: "/profile", label: "Profil pembeli" },
+  { value: "/profile/addresses", label: "Alamat pembeli" },
+  { value: "/profile/notifications", label: "Notifikasi pembeli" },
+  { value: "/chat", label: "Chat pembeli" },
+];
+
+const ACTION_OPTIONS = [
+  { value: "none", label: "Tanpa aksi" },
+  { value: "product", label: "Buka produk" },
+  { value: "category", label: "Buka kategori" },
+  { value: "voucher", label: "Buka voucher" },
+  { value: "promotion", label: "Buka promosi lain" },
+  { value: "page", label: "Buka halaman marketplace" },
+  { value: "url", label: "Buka URL" },
+];
 
 function flattenCategories(rows = [], depth = 0, result = []) {
   rows.forEach((row) => {
@@ -78,6 +104,13 @@ export function PromotionFormDialog({ open, entity, portal, onClose, onSaved, on
       return getPublicProducts();
     },
     enabled: open && values.clickAction === "product",
+    staleTime: 2 * 60 * 1000,
+  });
+  const vouchersQuery = useActiveVouchers({ enabled: open && values.clickAction === "voucher" });
+  const targetPromotionsQuery = useQuery({
+    queryKey: ["promotion", portal, "target-promotions"],
+    queryFn: () => (isSeller ? getSellerPromotions() : getAdminPromotions()),
+    enabled: open && values.clickAction === "promotion",
     staleTime: 2 * 60 * 1000,
   });
   const createSellerMutation = useCreateSellerPromotion();
@@ -139,8 +172,8 @@ export function PromotionFormDialog({ open, entity, portal, onClose, onSaved, on
     const rules = {
       name: required("Nama promosi"),
       imageUrl: required("Gambar desktop"),
-      targetUrl: values.clickAction === "url" ? [required("URL target"), validAppUrl("URL target")] : () => "",
-      targetId: ["product", "category"].includes(values.clickAction) ? required("Target") : () => "",
+      targetUrl: ["url", "page"].includes(values.clickAction) ? [required("URL target"), validAppUrl("URL target")] : () => "",
+      targetId: ["product", "category", "voucher", "promotion"].includes(values.clickAction) ? required("Target") : () => "",
     };
     const nextErrors = validateFields(values, rules);
     if (Object.keys(nextErrors).length) return setErrors(nextErrors);
@@ -169,12 +202,27 @@ export function PromotionFormDialog({ open, entity, portal, onClose, onSaved, on
           <FormField label="Urutan"><FormattedNumberInput min="0" value={values.sortOrder} onChange={(value) => setField("sortOrder", value)} className={inputClassName} /></FormField>
           <FormField label="Gambar desktop" error={errors.imageUrl} required><ImageFilePicker value={values.imageUrl} onChange={(imageUrl) => setField("imageUrl", imageUrl)} scope="promotions/desktop" label="Pilih gambar desktop" aspectClassName="aspect-[4/1]" /></FormField>
           <FormField label="Gambar mobile" error={errors.mobileImageUrl}><ImageFilePicker value={values.mobileImageUrl} onChange={(mobileImageUrl) => setField("mobileImageUrl", mobileImageUrl)} scope="promotions/mobile" label="Pilih gambar mobile" aspectClassName="aspect-[16/9]" /></FormField>
-          <FormField label="Aksi ketika diklik">
-            <SearchableSelect value={values.clickAction} onChange={(nextValue) => setField("clickAction", nextValue)} options={[{ value: "none", label: "Tanpa aksi" }, { value: "product", label: "Buka produk" }, { value: "category", label: "Buka kategori" }, { value: "url", label: "Buka URL" }]} clearable={false} />
+          <FormField label="Aksi ketika diklik" hint="Tentukan ke mana pembeli diarahkan saat banner promosi diklik.">
+            <SearchableSelect value={values.clickAction} onChange={(nextValue) => setField("clickAction", nextValue)} options={ACTION_OPTIONS} clearable={false} />
           </FormField>
-          {values.clickAction === "product" ? <FormField label="Produk target" error={errors.targetId} required><SearchableSelect value={values.targetId} onChange={(nextValue) => setField("targetId", nextValue)} options={(productsQuery.data || []).map((product) => ({ value: product.id, label: product.name }))} placeholder="Pilih produk" searchPlaceholder="Cari produk" onCreate={openProductCreate} createLabel={(name) => `Data tidak ditemukan, buka Data Baru Product untuk “${name}”`} /></FormField> : null}
-          {values.clickAction === "category" ? <FormField label="Kategori target" error={errors.targetId} required><SearchableSelect value={values.targetId} onChange={(nextValue) => setField("targetId", nextValue)} options={(categoriesQuery.data || []).map((category) => ({ value: category.id, label: toTitleCase(category.name) }))} placeholder="Pilih kategori" searchPlaceholder="Cari kategori" onCreate={quickCreateCategory} creating={quickCreateCategoryMutation.isPending} createLabel={(name) => `Data tidak ditemukan, tambahkan “${name}” sebagai Category baru`} /></FormField> : null}
-          {values.clickAction === "url" ? <FormField label="URL target" error={errors.targetUrl} required><input value={values.targetUrl} onChange={(event) => setField("targetUrl", event.target.value)} className={inputClassName} placeholder="/search?q=promo atau https://..." /></FormField> : null}
+          {values.clickAction === "product" ? <FormField label="Produk target" error={errors.targetId} required hint="URL produk dibuat otomatis oleh sistem dari produk yang dipilih."><SearchableSelect value={values.targetId} onChange={(nextValue) => setField("targetId", nextValue)} options={(productsQuery.data || []).map((product) => ({ value: product.id, label: product.name }))} placeholder="Pilih produk" searchPlaceholder="Cari produk" onCreate={openProductCreate} createLabel={(name) => `Data tidak ditemukan, buka Data Baru Product untuk “${name}”`} /></FormField> : null}
+          {values.clickAction === "category" ? <FormField label="Kategori target" error={errors.targetId} required hint="URL kategori dibuat otomatis oleh sistem dari kategori yang dipilih."><SearchableSelect value={values.targetId} onChange={(nextValue) => setField("targetId", nextValue)} options={(categoriesQuery.data || []).map((category) => ({ value: category.id, label: toTitleCase(category.name) }))} placeholder="Pilih kategori" searchPlaceholder="Cari kategori" onCreate={quickCreateCategory} creating={quickCreateCategoryMutation.isPending} createLabel={(name) => `Data tidak ditemukan, tambahkan “${name}” sebagai Category baru`} /></FormField> : null}
+          {values.clickAction === "voucher" ? <FormField label="Voucher target" error={errors.targetId} required hint="Pembeli diarahkan ke halaman daftar voucher marketplace."><SearchableSelect value={values.targetId} onChange={(nextValue) => setField("targetId", nextValue)} options={(vouchersQuery.data || []).map((voucher) => ({ value: voucher.id, label: `${voucher.name || voucher.code} (${voucher.code})` }))} placeholder={vouchersQuery.isLoading ? "Memuat voucher..." : "Pilih voucher"} searchPlaceholder="Cari voucher" clearable={false} /></FormField> : null}
+          {values.clickAction === "promotion" ? <FormField label="Promosi target" error={errors.targetId} required hint="Pembeli diarahkan ke halaman promosi. Pastikan promosi target sedang aktif."><SearchableSelect value={values.targetId} onChange={(nextValue) => setField("targetId", nextValue)} options={(targetPromotionsQuery.data || []).filter((promotion) => promotion.id !== entity?.id).map((promotion) => ({ value: promotion.id, label: toTitleCase(promotion.name) }))} placeholder={targetPromotionsQuery.isLoading ? "Memuat promosi..." : "Pilih promosi"} searchPlaceholder="Cari promosi" clearable={false} /></FormField> : null}
+          {values.clickAction === "page" ? <FormField label="Halaman marketplace" error={errors.targetUrl} required hint="Pilih halaman internal marketplace. URL akan diisi otomatis."><SearchableSelect value={values.targetUrl} onChange={(nextValue) => setField("targetUrl", nextValue)} options={MARKETPLACE_PAGES} placeholder="Pilih halaman" searchPlaceholder="Cari halaman" clearable={false} /></FormField> : null}
+          {values.clickAction === "url" ? (
+            <FormField label="URL target" error={errors.targetUrl} required hint="Buka halaman tujuan di browser, lalu salin alamat lengkap dari address bar.">
+              <input value={values.targetUrl} onChange={(event) => setField("targetUrl", event.target.value)} className={inputClassName} placeholder="https://contoh.com/promo atau /search?q=promo" />
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                Gunakan URL lengkap <span className="font-semibold">https://...</span> untuk halaman luar, atau path internal yang diawali <span className="font-semibold">/</span> (contoh: <span className="font-semibold">/search?q=diskon</span>, <span className="font-semibold">/category/pria</span>, <span className="font-semibold">/promotions?tab=voucher</span>).
+              </p>
+            </FormField>
+          ) : null}
+          {values.clickAction !== "none" && values.clickAction !== "url" ? (
+            <div className="md:col-span-2 rounded-xl border border-emerald-100 bg-emerald-50/60 px-3 py-2 text-[11px] leading-relaxed text-emerald-800">
+              URL tujuan: <span className="font-bold">{values.clickAction === "page" ? values.targetUrl || "-" : "dibuat otomatis oleh sistem"}</span>
+            </div>
+          ) : null}
           <div className="md:col-span-2">
             <div className="flex h-11 items-center justify-between rounded-xl border border-slate-200 bg-white px-3">
               <div>

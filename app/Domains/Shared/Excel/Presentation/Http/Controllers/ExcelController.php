@@ -977,7 +977,37 @@ final class ExcelController extends Controller
         // kunci unik import (mis. users.email atau orders.order_number).
         $keyColumn = $model->getKeyName();
 
+        // Kategori: hapus induk berarti ikut menghapus seluruh turunannya,
+        // supaya tidak ada kategori yatim setelah bulk delete.
+        if ($module === 'category') {
+            $all = array_map('strval', $ids);
+            $queue = $all;
+
+            while ($queue !== []) {
+                $current = array_pop($queue);
+                $children = DB::table($table)
+                    ->where('parent_id', $current)
+                    ->pluck('id')
+                    ->map(fn ($value) => (string) $value)
+                    ->all();
+
+                foreach ($children as $child) {
+                    if (! in_array($child, $all, true)) {
+                        $all[] = $child;
+                        $queue[] = $child;
+                    }
+                }
+            }
+
+            $ids = $all;
+        }
+
         $deleted = DB::table($table)->whereIn($keyColumn, $ids)->delete();
+
+        if ($module === 'category' && $deleted > 0) {
+            // Bulk delete tidak lewat repository, jadi cache tree dibersihkan manual.
+            \App\Domains\Catalog\Category\Infrastructure\Persistence\Repositories\EloquentCategoryRepository::forgetTreeCache();
+        }
 
         return response()->json([
             'success' => true,

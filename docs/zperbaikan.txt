@@ -173,6 +173,10 @@ Stok
     2.  Terapkan agar bisa import gambar saat melakukan stock dan restock
     3.  Atur agar bisa mengubah biaya bahan baku ataupun product saat melakukan stock opname
     4.  Atur agar stok dibungkus seperti dropdown bisa dengan product/bahan baku atau tidak perlu dibungkus sesuai user maunya yang mana 
+    5.  Saat berubah menjadi mode grafi kheader kolom jagan hilang sebagai filter
+    6.  Tambahkan kolom stok PO, Kiriman Terjadwal, Stock tersedia pada jenis product agar tidak terjadi kesalahan kekurangan stok
+    7.  Perbaiki saat beralih ke halaman stok aplikasi mlah ter refresh seharusnya hanya beralih ke halaman lain
+    8.  Sesuaikan fitur pilih kolom karena tidk berjaln dengan baik selalu terbuka namun tidak berfungsi
 
 Voucher
     1.  Perbaiki agar bisa melakukan import dan ekspor excel voucher
@@ -204,3 +208,6 @@ Jadwal
 Hapus kunjungi ke marketplace ganti dengan lihat review lainny untuk product ini dan diarahkan ke sub tab review pada halaman product. 
 Pastikan review dan rate dari pelanggan di marketplace. btw kolom bintng gunakan kuning jngn hitam pada icon bintangnya aggar lebih mencolok. 
 Tambahkan fitur mode tampilan grafik untukmenampilkan product terlarisnya
+
+
+Game Match card untuk mendapat voucher diskon atau hadiah lainnya. 

@@ -57,10 +57,20 @@ export const InteractiveTableHeader = memo(function InteractiveTableHeader({
   );
 });
 
-export function InteractiveColGroup({ columns, getColumnStyle, leadingWidth = 0, trailingWidth = 0 }) {
+export function InteractiveColGroup({ columns, getColumnStyle, leadingWidth = 0, leadingWidths = null, trailingWidth = 0 }) {
+  // leadingWidths dipakai tabel dengan lebih dari satu kolom pendahulu (mis.
+  // kolom checkbox seleksi + kolom tombol buka/tutup). Satu <col> per kolom
+  // wajib ada, kalau tidak lebar kolom bergeser satu posisi dan header tidak
+  // lagi sejajar dengan isinya.
+  const leadCols = (Array.isArray(leadingWidths) ? leadingWidths : leadingWidth ? [leadingWidth] : [])
+    .map((width) => Number(width) || 0)
+    .filter((width) => width > 0);
+
   return (
     <colgroup>
-      {leadingWidth ? <col style={{ width: leadingWidth, minWidth: leadingWidth, maxWidth: leadingWidth }} /> : null}
+      {leadCols.map((width, index) => (
+        <col key={`lead-${index}`} style={{ width, minWidth: width, maxWidth: width }} />
+      ))}
       {columns.map((column) => <col key={column.key} style={getColumnStyle(column.key)} />)}
       {trailingWidth ? <col style={{ width: trailingWidth, minWidth: trailingWidth, maxWidth: trailingWidth }} /> : null}
     </colgroup>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Catalog\Category\Application\Services;
 
 use App\Domains\Catalog\Category\Infrastructure\Persistence\Models\CategoryModel;
+use App\Domains\Catalog\Category\Infrastructure\Persistence\Repositories\EloquentCategoryRepository;
 use Illuminate\Support\Str;
 
 /**
@@ -149,6 +150,11 @@ final class CategoryTreeService
                 $payload['updated_by'] = auth()->id();
                 $category->forceFill($payload)->save();
             }
+
+            // Jalur ini menulis langsung lewat model (bukan repository), jadi
+            // cache tree harus dibersihkan manual agar daftar kategori di admin
+            // langsung menampilkan hasil import.
+            EloquentCategoryRepository::forgetTreeCache();
 
             $parent = $category;
         }
