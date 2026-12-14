@@ -1,0 +1,863 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #10b981;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #22c55e;
+  --color-on-primary-container: #064e3b;
+  --color-primary-fixed: #d1fae5;
+  --color-primary-fixed-dim: #a7f3d0;
+  --color-on-primary-fixed: #064e3b;
+  --color-on-primary-fixed-variant: #047857;
+  --color-inverse-primary: #34d399;
+
+  --color-secondary: #475569;
+  --color-on-secondary: #ffffff;
+  --color-secondary-container: #e2e8f0;
+  --color-on-secondary-container: #0f172a;
+  --color-secondary-fixed: #f1f5f9;
+  --color-secondary-fixed-dim: #cbd5e1;
+  --color-on-secondary-fixed: #0f172a;
+  --color-on-secondary-fixed-variant: #334155;
+
+  --color-tertiary: #7e5700;
+  --color-on-tertiary: #ffffff;
+  --color-tertiary-container: #c38900;
+  --color-on-tertiary-container: #3e2900;
+  --color-tertiary-fixed: #ffdeac;
+  --color-tertiary-fixed-dim: #ffba35;
+  --color-on-tertiary-fixed: #281900;
+  --color-on-tertiary-fixed-variant: #5f4100;
+
+  --color-error: #ba1a1a;
+  --color-on-error: #ffffff;
+  --color-error-container: #ffdad6;
+  --color-on-error-container: #93000a;
+
+  --color-surface: #ffffff;
+  --color-surface-dim: #dcd9d9;
+  --color-surface-bright: #ffffff;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #ffffff;
+  --color-surface-container: #f8fafc;
+  --color-surface-container-high: #eae7e7;
+  --color-surface-container-highest: #e5e2e1;
+  --color-surface-variant: #e5e2e1;
+  --color-surface-tint: #10b981;
+  --color-on-surface: #1b1c1c;
+  --color-on-surface-variant: #3e4a39;
+  --color-inverse-surface: #303030;
+  --color-inverse-on-surface: #f3f0ef;
+
+  --color-outline: #6d7b67;
+  --color-outline-variant: #bccbb4;
+  --color-background: #ffffff;
+  --color-on-background: #1b1c1c;
+
+  --font-sans: "Open Sans", sans-serif;
+
+  --spacing-container-max: 1200px;
+  --spacing-gutter: 16px;
+  --spacing-margin-desktop: 24px;
+  --spacing-stack-sm: 4px;
+  --spacing-stack-md: 8px;
+  --spacing-stack-lg: 16px;
+
+  --radius-sm: 0.25rem;
+  --radius: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.5rem;
+  --radius-full: 9999px;
+}
+
+body {
+  font-family: "Open Sans", sans-serif;
+  background-color: #ffffff;
+  color: #1b1c1c;
+}
+
+.card {
+  border-radius: 5px;
+  background: #fff;
+}
+
+.material-symbols-outlined {
+  font-variation-settings:
+    "FILL" 0,
+    "wght" 400,
+    "GRAD" 0,
+    "opsz" 24;
+  vertical-align: middle;
+}
+
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.btn-kategori-trigger {
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: #31353b;
+  font-size: 14px;
+  transition: all 0.15s ease;
+}
+
+.btn-kategori-trigger:hover,
+.btn-kategori-trigger.is-active {
+  color: #000000;
+  background: #f3f4f53f;
+}
+
+html,
+body,
+#root,
+* {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+@keyframes review-flash {
+  0% {
+    background-color: #d1fae5;
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes ziip-fade-in {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-ziip-fade-in {
+  animation: ziip-fade-in 220ms ease-out both;
+}
+
+@keyframes ziip-tab-close {
+  to {
+    opacity: 0;
+    transform: translateX(8px) scale(0.96);
+  }
+}
+
+.animate-ziip-tab-close {
+  animation: ziip-tab-close 180ms ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ziip-tab-close {
+    animation-duration: 1ms;
+  }
+}
+
+@keyframes notification-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes notification-out {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+
+@keyframes notification-panel-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-notification-in {
+  animation: notification-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-notification-out {
+  animation: notification-out 180ms ease-in both;
+}
+
+.animate-notification-panel-in {
+  animation: notification-panel-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  .print-sheet {
+    display: block !important;
+    position: absolute;
+    inset: 0;
+    margin: 0;
+  }
+
+  #print-area,
+  #print-area * {
+    visibility: visible;
+  }
+
+  #print-area {
+    position: static;
+    width: 100%;
+    color: #111827;
+  }
+}
+
+/* Radius 10px untuk seluruh elemen interaktif (tombol, input, select, textarea)
+   di halaman Seller & Admin Panel. Tab utama (PanelTabBar) berada di luar
+   .panel-surface sehingga tidak ikut berubah. Gunakan class rounded-full
+   bila elemen memang harus berbentuk bulat penuh. */
+.panel-surface :is(button, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):not(.rounded-full) {
+  border-radius: 10px;
+}
+
+/* ==========================================================================
+   Tema area akun buyer (ProfileLayout)
+   - Palet warna meng-override token primary Tailwind v4 pada subtree profil.
+   - Mode gelap memakai data-mode="dark" dan hanya berlaku di area profil.
+   ========================================================================== */
+
+[data-palette="emerald"] {
+  --color-primary: #10b981;
+  --color-primary-hover: #059669;
+  --color-primary-strong: #047857;
+  --color-primary-soft: #ecfdf5;
+  --color-primary-soft-strong: #d1fae5;
+  --color-primary-container: #22c55e;
+  --color-primary-fixed: #d1fae5;
+  --color-primary-fixed-dim: #a7f3d0;
+  --color-primary-ring: rgba(16, 185, 129, 0.28);
+}
+
+[data-palette="ocean"] {
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
+  --color-primary-strong: #1e40af;
+  --color-primary-soft: #eff6ff;
+  --color-primary-soft-strong: #dbeafe;
+  --color-primary-container: #3b82f6;
+  --color-primary-fixed: #dbeafe;
+  --color-primary-fixed-dim: #bfdbfe;
+  --color-primary-ring: rgba(37, 99, 235, 0.28);
+}
+
+[data-palette="violet"] {
+  --color-primary: #7c3aed;
+  --color-primary-hover: #6d28d9;
+  --color-primary-strong: #5b21b6;
+  --color-primary-soft: #f5f3ff;
+  --color-primary-soft-strong: #ede9fe;
+  --color-primary-container: #8b5cf6;
+  --color-primary-fixed: #ede9fe;
+  --color-primary-fixed-dim: #ddd6fe;
+  --color-primary-ring: rgba(124, 58, 237, 0.28);
+}
+
+[data-palette="amber"] {
+  --color-primary: #d97706;
+  --color-primary-hover: #b45309;
+  --color-primary-strong: #92400e;
+  --color-primary-soft: #fffbeb;
+  --color-primary-soft-strong: #fef3c7;
+  --color-primary-container: #f59e0b;
+  --color-primary-fixed: #fef3c7;
+  --color-primary-fixed-dim: #fde68a;
+  --color-primary-ring: rgba(217, 119, 6, 0.3);
+}
+
+[data-palette="rose"] {
+  --color-primary: #e11d48;
+  --color-primary-hover: #be123c;
+  --color-primary-strong: #9f1239;
+  --color-primary-soft: #fff1f2;
+  --color-primary-soft-strong: #ffe4e6;
+  --color-primary-container: #f43f5e;
+  --color-primary-fixed: #ffe4e6;
+  --color-primary-fixed-dim: #fecdd3;
+  --color-primary-ring: rgba(225, 29, 72, 0.28);
+}
+
+[data-palette="teal"] {
+  --color-primary: #0d9488;
+  --color-primary-hover: #0f766e;
+  --color-primary-strong: #115e59;
+  --color-primary-soft: #f0fdfa;
+  --color-primary-soft-strong: #ccfbf1;
+  --color-primary-container: #14b8a6;
+  --color-primary-fixed: #ccfbf1;
+  --color-primary-fixed-dim: #99f6e4;
+  --color-primary-ring: rgba(13, 148, 136, 0.28);
+}
+
+/* --------------------------------------------------------------------------
+   Token rail panel (admin, penjual, profil)
+   Semua nilai diturunkan dari satu tone warna palet aktif, sehingga pergantian
+   palet dan mode terang/gelap langsung terasa di seluruh panel.
+   -------------------------------------------------------------------------- */
+.profile-theme {
+  --panel-rail-bg: color-mix(in srgb, var(--color-primary) 16%, #0b1f3b);
+  --panel-rail-hover: rgba(255, 255, 255, 0.1);
+  --panel-rail-icon: color-mix(in srgb, var(--color-primary) 58%, #ffffff);
+  --panel-rail-active: color-mix(in srgb, var(--color-primary) 36%, transparent);
+  --panel-rail-active-shadow:
+    0 8px 20px -6px color-mix(in srgb, var(--color-primary) 55%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  --panel-border-tint: color-mix(in srgb, var(--color-primary) 30%, #e2e8f0);
+  --panel-popover-shadow:
+    0 24px 56px -12px color-mix(in srgb, var(--color-primary) 26%, transparent),
+    0 8px 24px -12px rgba(15, 23, 42, 0.45);
+  --panel-popover-active-shadow: 0 10px 26px -8px color-mix(in srgb, var(--color-primary) 50%, transparent);
+}
+
+.profile-theme[data-mode="dark"] {
+  --panel-rail-bg: color-mix(in srgb, var(--color-primary) 12%, #06101d);
+  --panel-rail-hover: rgba(255, 255, 255, 0.08);
+  --panel-border-tint: color-mix(in srgb, var(--color-primary) 34%, #24334d);
+  --panel-popover-shadow:
+    0 24px 56px -12px color-mix(in srgb, var(--color-primary) 22%, transparent),
+    0 16px 40px -16px rgba(0, 0, 0, 0.7);
+}
+
+/* Aksen panel (admin & profil) mengikuti palet warna yang dipilih. */
+.profile-theme .bg-emerald-600 {
+  background-color: var(--color-primary);
+}
+.profile-theme .hover\:bg-emerald-700:hover {
+  background-color: var(--color-primary-hover);
+}
+.profile-theme .text-emerald-600 {
+  color: var(--color-primary);
+}
+.profile-theme .bg-emerald-50 {
+  background-color: var(--color-primary-soft);
+}
+.profile-theme :is(.bg-emerald-100, .bg-emerald-50\/70) {
+  background-color: var(--color-primary-soft-strong);
+}
+.profile-theme :is(.bg-\[\#ECFDF5\], .bg-\[\#ecfdf5\]) {
+  background-color: var(--color-primary-soft);
+}
+.profile-theme :is(.hover\:bg-emerald-50:hover, .hover\:bg-emerald-100:hover) {
+  background-color: var(--color-primary-soft-strong);
+}
+.profile-theme :is(.border-emerald-100, .border-emerald-200) {
+  border-color: color-mix(in srgb, var(--color-primary) 32%, #e2e8f0);
+}
+.profile-theme .ring-emerald-100 {
+  --tw-ring-color: var(--color-primary-ring);
+}
+
+.profile-theme {
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+.profile-theme[data-mode="dark"] {
+  color-scheme: dark;
+  --profile-bg: #0a1424;
+  --profile-surface: #101c2e;
+  --profile-surface-2: #17243a;
+  --profile-border: #24334d;
+  --profile-text: #e7edf7;
+  --profile-muted: #93a4bd;
+  background-color: var(--profile-bg);
+  color: var(--profile-text);
+}
+
+/* Permukaan */
+.profile-theme[data-mode="dark"] .bg-white {
+  background-color: var(--profile-surface);
+}
+.profile-theme[data-mode="dark"] .bg-white\/95 {
+  background-color: color-mix(in srgb, var(--profile-surface) 96%, transparent);
+}
+.profile-theme[data-mode="dark"] .bg-emerald-600 {
+  background-color: var(--color-primary);
+}
+.profile-theme[data-mode="dark"] :is(.bg-slate-50, .bg-slate-100) {
+  background-color: var(--profile-surface-2);
+}
+.profile-theme[data-mode="dark"] .bg-slate-200 {
+  background-color: #26364f;
+}
+.profile-theme[data-mode="dark"] :is(.bg-\[\#f7f8fa\], .bg-\[\#f0f2f5\]) {
+  background-color: var(--profile-surface-2);
+}
+.profile-theme[data-mode="dark"] .bg-\[\#efeae2\] {
+  background-color: #0a1220;
+}
+.profile-theme[data-mode="dark"] .bg-\[\#d9fdd3\] {
+  background-color: #14432f;
+}
+.profile-theme[data-mode="dark"] :is(.bg-emerald-50, .bg-emerald-50\/70, .bg-\[\#ECFDF5\]) {
+  background-color: color-mix(in srgb, var(--color-primary) 16%, var(--profile-bg));
+}
+.profile-theme[data-mode="dark"] :is(.bg-\[\#D1FAE5\], .bg-emerald-100) {
+  background-color: color-mix(in srgb, var(--color-primary) 24%, var(--profile-bg));
+}
+.profile-theme[data-mode="dark"] .bg-red-50 {
+  background-color: rgba(248, 113, 113, 0.12);
+}
+.profile-theme[data-mode="dark"] .bg-red-100 {
+  background-color: rgba(248, 113, 113, 0.2);
+}
+.profile-theme[data-mode="dark"] .bg-amber-50 {
+  background-color: rgba(251, 191, 36, 0.13);
+}
+.profile-theme[data-mode="dark"] .bg-blue-50 {
+  background-color: rgba(96, 165, 250, 0.13);
+}
+
+/* Garis & ring */
+.profile-theme[data-mode="dark"] :is(.border-slate-100, .border-slate-200, .border-\[\#e5e7eb\]) {
+  border-color: var(--profile-border);
+}
+.profile-theme[data-mode="dark"] .border-slate-300 {
+  border-color: #33445f;
+}
+.profile-theme[data-mode="dark"] :is(.ring-slate-200, .ring-\[\#e5e7eb\]) {
+  --tw-ring-color: var(--profile-border);
+}
+.profile-theme[data-mode="dark"] .ring-slate-300 {
+  --tw-ring-color: #33445f;
+}
+.profile-theme[data-mode="dark"] .divide-slate-100 > :not(:last-child) {
+  border-color: var(--profile-border);
+}
+
+/* Teks */
+.profile-theme[data-mode="dark"] :is(.text-slate-950, .text-slate-900, .text-gray-900) {
+  color: #f3f7fd;
+}
+.profile-theme[data-mode="dark"] .text-slate-800 {
+  color: #e2e8f0;
+}
+.profile-theme[data-mode="dark"] :is(.text-slate-700, .text-slate-600) {
+  color: #c9d6e8;
+}
+.profile-theme[data-mode="dark"] :is(.text-slate-500, .text-gray-500) {
+  color: var(--profile-muted);
+}
+.profile-theme[data-mode="dark"] .text-slate-400 {
+  color: #8595ad;
+}
+.profile-theme[data-mode="dark"] .text-slate-300 {
+  color: #64748b;
+}
+.profile-theme[data-mode="dark"] .text-emerald-700 {
+  color: #6ee7b7;
+}
+.profile-theme[data-mode="dark"] .text-amber-700 {
+  color: #fcd34d;
+}
+.profile-theme[data-mode="dark"] .text-blue-700 {
+  color: #93c5fd;
+}
+.profile-theme[data-mode="dark"] :is(.text-red-600, .text-red-700) {
+  color: #fca5a5;
+}
+
+/* State hover */
+.profile-theme[data-mode="dark"] :is(.hover\:bg-slate-50:hover, .hover\:bg-slate-100:hover) {
+  background-color: var(--profile-surface-2);
+}
+.profile-theme[data-mode="dark"] :is(.hover\:bg-\[\#ECFDF5\]:hover, .hover\:bg-emerald-50:hover, .hover\:bg-\[\#f7f8fa\]:hover) {
+  background-color: color-mix(in srgb, var(--color-primary) 16%, var(--profile-bg));
+}
+.profile-theme[data-mode="dark"] :is(.hover\:bg-red-50:hover) {
+  background-color: rgba(248, 113, 113, 0.14);
+}
+.profile-theme[data-mode="dark"] :is(.hover\:text-slate-900:hover, .hover\:text-slate-700:hover) {
+  color: #ffffff;
+}
+.profile-theme[data-mode="dark"] .hover\:ring-slate-300:hover {
+  --tw-ring-color: #33445f;
+}
+
+/* Form */
+.profile-theme[data-mode="dark"] :is(input, textarea, select) {
+  color: var(--profile-text);
+}
+.profile-theme[data-mode="dark"] :is(input, textarea)::placeholder {
+  color: #6b7c95;
+}
+
+/* Latar aksen berbasis token palet */
+.profile-theme[data-mode="dark"] .bg-\[var\(--color-primary-soft\)\] {
+  background-color: color-mix(in srgb, var(--color-primary) 16%, var(--profile-bg));
+}
+.profile-theme[data-mode="dark"] .bg-\[var\(--color-primary-soft-strong\)\] {
+  background-color: color-mix(in srgb, var(--color-primary) 26%, var(--profile-bg));
+}
+.profile-theme[data-mode="dark"] .hover\:bg-\[var\(--color-primary-soft\)\]:hover {
+  background-color: color-mix(in srgb, var(--color-primary) 16%, var(--profile-bg));
+}
+.profile-theme[data-mode="dark"] .hover\:bg-\[var\(--color-primary-soft-strong\)\]:hover {
+  background-color: color-mix(in srgb, var(--color-primary) 24%, var(--profile-bg));
+}
+
+/* ==========================================================================
+   Tema global: admin panel + marketplace
+   - Aksen warna (hijau bawaan) dipetakan ke token palet aktif.
+   - Kontras teks mode terang dinaikkan untuk label sekunder.
+   - Mode gelap melengkapi semua warna teks/latar yang masih hardcoded.
+   ========================================================================== */
+
+/* ---------- Aksen palet (mode terang) ---------- */
+.profile-theme :is(.text-\[\#10B981\], .text-\[\#10b981\]) {
+  color: var(--color-primary-strong);
+}
+.profile-theme :is(.hover\:text-\[\#10B981\]:hover, .hover\:text-\[\#10b981\]:hover) {
+  color: var(--color-primary-strong);
+}
+.profile-theme :is(.text-\[\#047857\], .text-\[\#059669\], .text-\[\#065F46\]) {
+  color: var(--color-primary-strong);
+}
+.profile-theme :is(.text-emerald-700, .text-emerald-800, .text-emerald-900) {
+  color: var(--color-primary-strong);
+}
+.profile-theme :is(.bg-\[\#10B981\], .bg-\[\#10b981\]) {
+  background-color: var(--color-primary);
+}
+.profile-theme :is(.bg-\[\#059669\], .bg-\[\#047857\]) {
+  background-color: var(--color-primary-hover);
+}
+.profile-theme :is(.hover\:bg-\[\#059669\]:hover, .hover\:bg-\[\#047857\]:hover) {
+  background-color: var(--color-primary-hover);
+}
+.profile-theme :is(.border-\[\#10B981\], .border-\[\#10b981\]) {
+  border-color: var(--color-primary);
+}
+.profile-theme :is(.border-\[\#047857\], .border-\[\#bccbb4\], .border-\[\#d9e1db\]) {
+  border-color: color-mix(in srgb, var(--color-primary) 45%, #cbd5e1);
+}
+.profile-theme :is(.focus\:border-\[\#10B981\]:focus, .focus-within\:border-\[\#10B981\]:focus-within) {
+  border-color: var(--color-primary);
+}
+.profile-theme .focus-within\:ring-emerald-100:focus-within {
+  --tw-ring-color: var(--color-primary-ring);
+}
+.profile-theme :is(.hover\:text-\[\#047857\]:hover) {
+  color: var(--color-primary-strong);
+}
+.profile-theme .group:hover .group-hover\:text-\[\#047857\] {
+  color: var(--color-primary-strong);
+}
+
+/* ---------- Mode gelap: token tambahan ---------- */
+.profile-theme[data-mode="dark"] {
+  --profile-accent-text: color-mix(in srgb, var(--color-primary) 52%, #ffffff);
+}
+
+/* Aksen pada latar gelap harus lebih terang agar terbaca. */
+.profile-theme[data-mode="dark"] :is(
+  .text-\[\#10B981\],
+  .text-\[\#10b981\],
+  .text-\[\#059669\],
+  .text-emerald-600,
+  .text-emerald-700,
+  .text-emerald-800,
+  .text-emerald-900
+) {
+  color: var(--profile-accent-text);
+}
+.profile-theme[data-mode="dark"] :is(.text-\[\#047857\], .text-\[\#065F46\]) {
+  color: var(--profile-accent-text);
+}
+.profile-theme[data-mode="dark"] :is(
+  .hover\:text-\[\#10B981\]:hover,
+  .hover\:text-\[\#047857\]:hover,
+  .group:hover .group-hover\:text-\[\#047857\]
+) {
+  color: var(--profile-accent-text);
+}
+
+/* Teks netral & berwarna yang belum tercakup aturan sebelumnya. */
+.profile-theme[data-mode="dark"] :is(.text-slate-200, .text-slate-100, .text-black) {
+  color: var(--profile-text);
+}
+.profile-theme[data-mode="dark"] :is(.text-gray-300) {
+  color: #8b9ab2;
+}
+.profile-theme[data-mode="dark"] :is(.text-gray-400) {
+  color: #98a7bf;
+}
+.profile-theme[data-mode="dark"] :is(.text-gray-500) {
+  color: var(--profile-muted);
+}
+.profile-theme[data-mode="dark"] :is(.text-gray-600, .text-gray-700, .text-gray-800) {
+  color: #c9d6e8;
+}
+.profile-theme[data-mode="dark"] :is(.text-gray-900) {
+  color: #f3f7fd;
+}
+.profile-theme[data-mode="dark"] :is(
+  .text-\[\#111111\],
+  .text-\[\#1b1c1c\],
+  .text-\[\#181c1f\],
+  .text-\[\#222222\]
+) {
+  color: var(--profile-text);
+}
+.profile-theme[data-mode="dark"] :is(.text-\[\#3e4a39\], .text-\[\#5f5e5e\]) {
+  color: #c9d6e8;
+}
+.profile-theme[data-mode="dark"] :is(.text-\[\#5f6f8f\]) {
+  color: #b7c6dc;
+}
+.profile-theme[data-mode="dark"] :is(
+  .text-\[\#999999\],
+  .text-\[\#8b9490\],
+  .text-\[\#94a3b8\],
+  .text-\[\#b7b7b7\]
+) {
+  color: #8595ad;
+}
+.profile-theme[data-mode="dark"] :is(.text-\[\#ba1a1a\], .text-\[\#f87171\]) {
+  color: #fca5a5;
+}
+.profile-theme[data-mode="dark"] :is(.text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900) {
+  color: #fcd34d;
+}
+.profile-theme[data-mode="dark"] :is(.text-teal-700) {
+  color: #5eead4;
+}
+.profile-theme[data-mode="dark"] :is(.text-sky-600, .text-sky-700, .text-sky-800, .text-sky-950) {
+  color: #93c5fd;
+}
+.profile-theme[data-mode="dark"] :is(.text-indigo-700) {
+  color: #a5b4fc;
+}
+.profile-theme[data-mode="dark"] :is(.text-violet-700, .text-violet-800) {
+  color: #c4b5fd;
+}
+.profile-theme[data-mode="dark"] :is(.text-rose-600, .text-rose-700, .text-rose-800) {
+  color: #fda4af;
+}
+.profile-theme[data-mode="dark"] :is(.text-red-500, .text-red-600, .text-red-700, .text-red-800, .text-red-900) {
+  color: #fca5a5;
+}
+.profile-theme[data-mode="dark"] :is(.text-orange-500, .text-orange-700) {
+  color: #fdba74;
+}
+.profile-theme[data-mode="dark"] :is(.text-green-700, .text-blue-700) {
+  color: #93c5fd;
+}
+.profile-theme[data-mode="dark"] .text-green-700 {
+  color: #86efac;
+}
+
+/* ---------- Mode gelap: permukaan ---------- */
+.profile-theme[data-mode="dark"] :is(.bg-white\/60, .bg-white\/70, .bg-white\/80, .bg-white\/90) {
+  background-color: color-mix(in srgb, var(--profile-surface) 92%, transparent);
+}
+.profile-theme[data-mode="dark"] :is(.bg-gray-50, .bg-gray-100, .bg-slate-50\/60, .bg-slate-50\/70) {
+  background-color: var(--profile-surface-2);
+}
+.profile-theme[data-mode="dark"] :is(.bg-gray-200, .bg-slate-300) {
+  background-color: #26364f;
+}
+.profile-theme[data-mode="dark"] :is(
+  .bg-\[\#f5f5f5\],
+  .bg-\[\#f6f3f2\],
+  .bg-\[\#f1f4f8\],
+  .bg-\[\#f0eded\],
+  .bg-\[\#eae7e7\]
+) {
+  background-color: var(--profile-surface-2);
+}
+.profile-theme[data-mode="dark"] :is(.bg-\[\#ecfdf5\], .bg-\[\#e5f9e7\]) {
+  background-color: color-mix(in srgb, var(--color-primary) 18%, var(--profile-bg));
+}
+.profile-theme[data-mode="dark"] .bg-\[\#ffdad6\] {
+  background-color: rgba(248, 113, 113, 0.18);
+}
+.profile-theme[data-mode="dark"] :is(.bg-emerald-200) {
+  background-color: color-mix(in srgb, var(--color-primary) 32%, var(--profile-bg));
+}
+.profile-theme[data-mode="dark"] :is(.bg-red-200) {
+  background-color: rgba(248, 113, 113, 0.28);
+}
+.profile-theme[data-mode="dark"] :is(.bg-amber-100, .bg-amber-200) {
+  background-color: rgba(251, 191, 36, 0.2);
+}
+.profile-theme[data-mode="dark"] :is(.bg-blue-100, .bg-sky-50, .bg-sky-100) {
+  background-color: rgba(96, 165, 250, 0.16);
+}
+.profile-theme[data-mode="dark"] :is(.bg-indigo-50, .bg-indigo-100) {
+  background-color: rgba(129, 140, 248, 0.16);
+}
+.profile-theme[data-mode="dark"] :is(.bg-violet-50, .bg-violet-100) {
+  background-color: rgba(167, 139, 250, 0.16);
+}
+.profile-theme[data-mode="dark"] :is(.bg-rose-50, .bg-rose-100, .bg-pink-50, .bg-pink-100) {
+  background-color: rgba(251, 113, 133, 0.16);
+}
+.profile-theme[data-mode="dark"] :is(.bg-orange-50, .bg-orange-100) {
+  background-color: rgba(251, 146, 60, 0.16);
+}
+.profile-theme[data-mode="dark"] :is(.bg-teal-50, .bg-teal-100, .bg-cyan-50, .bg-cyan-100) {
+  background-color: rgba(45, 212, 191, 0.16);
+}
+.profile-theme[data-mode="dark"] :is(.bg-green-50, .bg-green-100) {
+  background-color: rgba(74, 222, 128, 0.16);
+}
+.profile-theme[data-mode="dark"] :is(.bg-yellow-50, .bg-yellow-100) {
+  background-color: rgba(250, 204, 21, 0.16);
+}
+
+/* ---------- Mode gelap: garis ---------- */
+.profile-theme[data-mode="dark"] :is(.border-gray-100, .border-gray-200, .border-\[\#d9e1db\], .border-\[\#e0e3e7\]) {
+  border-color: var(--profile-border);
+}
+.profile-theme[data-mode="dark"] :is(.border-gray-300, .border-\[\#bccbb4\], .border-\[\#6d7b67\], .border-\[\#6d7b6e\]) {
+  border-color: #33445f;
+}
+.profile-theme[data-mode="dark"] :is(.border-emerald-100, .border-emerald-200, .border-\[\#a7f3d0\]) {
+  border-color: color-mix(in srgb, var(--color-primary) 32%, var(--profile-border));
+}
+.profile-theme[data-mode="dark"] :is(.border-amber-200) {
+  border-color: rgba(251, 191, 36, 0.35);
+}
+.profile-theme[data-mode="dark"] :is(.border-red-200) {
+  border-color: rgba(248, 113, 113, 0.35);
+}
+.profile-theme[data-mode="dark"] :is(.border-blue-200) {
+  border-color: rgba(96, 165, 250, 0.35);
+}
+.profile-theme[data-mode="dark"] .divide-slate-200 > :not(:last-child) {
+  border-color: var(--profile-border);
+}
+
+/* ---------- Mode gelap: state hover ---------- */
+.profile-theme[data-mode="dark"] :is(
+  .hover\:bg-white:hover,
+  .hover\:bg-gray-50:hover,
+  .hover\:bg-gray-100:hover,
+  .hover\:bg-slate-200:hover
+) {
+  background-color: var(--profile-surface-2);
+}
+.profile-theme[data-mode="dark"] :is(.hover\:text-emerald-700:hover, .hover\:text-\[\#047857\]:hover) {
+  color: var(--profile-accent-text);
+}
+.profile-theme[data-mode="dark"] .hover\:border-\[\#a7f3d0\]:hover {
+  border-color: color-mix(in srgb, var(--color-primary) 40%, var(--profile-border));
+}
+
+/* ---------- Mode gelap: form & detail kecil ---------- */
+.profile-theme[data-mode="dark"] select option {
+  background-color: var(--profile-surface);
+  color: var(--profile-text);
+}
+.profile-theme[data-mode="dark"] input[type="checkbox"],
+.profile-theme[data-mode="dark"] input[type="radio"] {
+  accent-color: var(--color-primary);
+}
+.profile-theme[data-mode="dark"] ::selection {
+  background-color: color-mix(in srgb, var(--color-primary) 45%, transparent);
+  color: #ffffff;
+}
+.profile-theme[data-mode="dark"] :is(hr) {
+  border-color: var(--profile-border);
+}
+.profile-theme[data-mode="dark"] body {
+  background-color: var(--profile-bg);
+  color: var(--profile-text);
+}
+.profile-theme[data-mode="dark"] :is(input, textarea)::placeholder {
+  color: #8b9ab2;
+}
+.profile-theme[data-mode="dark"] .text-\[\#128c7e\] {
+  color: #86efac;
+}
+.profile-theme[data-mode="dark"] .text-slate-300 {
+  color: #8595ad;
+}
+
+/* ---------- Mode gelap: tombol kategori & panel dropdown kategori ---------- */
+/* Tombol "Kategori" memakai warna hardcoded sehingga tidak ikut mode gelap.
+   Naikkan kontras teks & latar agar tetap terlihat di header gelap. */
+.profile-theme[data-mode="dark"] .btn-kategori-trigger {
+  color: var(--profile-text);
+}
+.profile-theme[data-mode="dark"] .btn-kategori-trigger:hover,
+.profile-theme[data-mode="dark"] .btn-kategori-trigger.is-active {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Panel dropdown kategori: pastikan permukaan, garis, dan tab tetap kontras. */
+.profile-theme[data-mode="dark"] .category-dropdown {
+  background-color: var(--profile-surface);
+  border-color: var(--profile-border);
+  box-shadow: var(--panel-popover-shadow);
+}
+.profile-theme[data-mode="dark"] .category-dropdown-tabbar {
+  background-color: var(--profile-surface);
+  border-color: var(--profile-border);
+}
+.profile-theme[data-mode="dark"] .category-dropdown-tab {
+  background-color: var(--profile-surface);
+  color: var(--profile-muted);
+}
+.profile-theme[data-mode="dark"] .category-dropdown-tab.is-active {
+  background-color: var(--profile-surface);
+  color: var(--profile-accent-text);
+}
+.profile-theme[data-mode="dark"] .category-dropdown-body {
+  background-color: var(--profile-surface);
+}

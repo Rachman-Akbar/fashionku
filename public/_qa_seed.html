@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>seed</title>
+<script>
+try {
+  const token = "83|HZNeKlPsO8eCES7X0oXNMpzt9Tv1jhuzElPmtFEjc0773b11";
+  const user = { id: "ea469813-e902-00b9-1bf4-a15e254ce82d", name: "Nadia Prameswari", email: "nadia@fashionku.id", avatar: "N", role: "admin", roles: ["admin","buyer"], has_password: true, is_email_verified: true };
+  const session = { token, tokenType: "Bearer", user, roles: ["admin","buyer"], activeRole: "admin", storageScope: "base" };
+  localStorage.setItem("marketku_auth_token", token);
+  localStorage.setItem("marketku_auth_session", JSON.stringify(session));
+  sessionStorage.clear();
+  location.replace("/admin");
+} catch (e) { document.body.textContent = String(e); }
+</script>

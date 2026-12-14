@@ -1,0 +1,6 @@
+Revisi
+	1. Captcha
+	2. Logika kalender tidak boleh mundur
+	3. Field password harus ada simbol, angka, kapital, huruf
+    4. Form angka tidak boleh minus
+    5. Hutang-Piutang bisa mengambil data pelanggan

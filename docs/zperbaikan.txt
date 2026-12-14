@@ -1,0 +1,218 @@
+
+lakukan perbaikan dengan cara mengatur agar admin panel lebih optimal sesuai intruksi dibawah
+Tombol Action Special
+    1. restock / stock opname (Stok)
+    2. bayar / bayar sebagian (Keuangan)
+    3. ubah status pesanan (Pesanan)
+    4. aktif / non aktif (Master data, Manajemen user, Marketing)
+tambahkan 1 Switch mode data tampil dalam bentuk grafik pada halaman di operasional
+
+Stok sekarang tidak usah menggunakan tab lagi namun diganti menjadi kolom saja. 
+Kenaikan bahan HPP buatkan saja fitur didalam filter beserta riwyat penggunaan nya. 
+agar lebih rapih atur agar riwayat stok bisa di atur per product, perbahan baku, atau pertanggal dengan tampilan dropdown sama seperti product yang mempunyai banyak variant
+
+Lakukan perbaikan pada container search bar di admin panel agar sticky
+
+==============================================================================
+
+Agar admin tidak nakal melakukan rekayasa penjualan atau order.
+jika orderan dibuat melalui marketplace maka Admin tidak dapat melakukan edit.
+Atur juga agar admin bisa menolak orderan jadi status nya pending, diterima, ditolak, dibatalkan, selesai. 
+Jika admin menolak maka buyer akan mendapatkan notifikasi bahwa orderan ditolak oleh admin. 
+Jika admin membatalkan maka buyer akan mendapatkan notifikasi bahwa orderan dibatalkan oleh admin. 
+Jika admin menyelesaikan maka buyer akan mendapatkan notifikasi bahwa orderan selesai oleh admin.
+
+Hapus aksi yang ada di kolom pada tabel sebelumnya karen sudah ada tombol action special sebelummnya.
+Pilih kolom terapkan juga untuk menampilkan aksi kolom.
+ubah status pesanan langsung aja diubah melalui kolom status pesanan agar lebih cepat dan efisien.
+
+melakukan edit biaya bahan baku dan product akan menjadi sebuah laporan di HPP dan akan menampilkan riwayat perubahan biaya bahan baku dan product.
+
+Tampilan active nonactive menjadi sebuah toggle switch agar lebih mudah diakses dan tidak memakan banyak tempat. 
+Jika nonakif maka 1 baris data akan gelap.
+
+Khusus manajemen user jika melakukan nonaktif maka akan memberikan sebuah pesan berupa pelanggaran yang dilakukan oleh user tersebut. 
+Buyer dapat membaca pelanggaran melalui modal page yang tampil di website buyer
+
+================================================================
+Lakukan perbaikan pada admin panel sebagai berikut:
+    1.  Atur agar halaman stok tidak perlu ada tombol atau dropdown semua stok, dan kenaikan hpp. 
+        jadikan sebuah kolom khusus saja. lalu terjadi double tombol untuk melakukan restock /stock opname. 
+        hapus yang hijau lalu optimalkan apakah sudah sesuai atau berjalan fungsinya untuk melakukan restock. 
+        tambahkan fitur juga jadikan 1 di kolom aksi untuk melakukan perubahan biaya bahan baku dan product.
+    2.  Atur agar halaman keuangan tidak perlu ada tombol atau dropdown semua bayar, dan bayar sebagian. 
+        jadikan sebuah kolom khusus saja. lalu terjadi double tombol untuk melakukan bayar / bayar sebagian. 
+        hapus yang hijau lalu optimalkan apakah sudah sesuai atau berjalan fungsinya untuk melakukan bayar / bayar sebagian.
+    3.  Atur agar halaman pesanan tidak perlu ada tombol atau dropdown semua ubah status pesanan. 
+        jadikan sebuah kolom khusus saja. lalu terjadi double tombol untuk melakukan ubah status pesanan. 
+        hapus yang hijau lalu optimalkan apakah sudah sesuai atau berjalan fungsinya untuk melakukan ubah status pesanan.
+    4.  Atur agar halaman master data, manajemen user, dan marketing tombol aktif/nonaktif nya mempunyai efek yang smooth dimana jika menekan maka langsung merubah toggle buttonya meskipun data belum berhasil terubah biarkan backendnya yg bekerja. 
+        Namun, jika gagal mengubah status aktif maka berikan di notifiksi. atur agar notifikasi dapat dibuka. 
+    5.  Btw ada banyak sekali kolom aksi yang duplikat dengan kolom lainnya yang mmpunyai fitur yang sama, jadi hapus saja kolom aksi yang duplikat tersebut agar lebih rapi dan efisien.
+        oiya untuk menuju halaman detail data product, bahan baku, user, marketing, pesanan, keuangan, stok, dll bisa langsung klik pada nama data tersebut.
+    6. Categories masih belum menggunakan metode yang sama seperti product agar data kategori menjadi sebuah dropdown dan memunculkan anaknya
+
+=========================================================
+
+Admin panel mempunyai beberapa bug : 
+    1.  saat dijalankan sering mengalami gangguang silahkan muat ulang.
+    2.  saat berganti halaman atau berganti2 tab sering mengalami halaman nyandet atau tidak mau beralih dan tetap berada di halaman sebelumnya
+
+hapus switch tab karena Halaman yang kusebutkan hanya berupa tabel dan tidak mempunyai metode tab switch tampilan rows data 
+    1. keuangan
+    2. pesanan
+    3. stok
+    4. ulasan
+
+Tambahkan metode switch tab grafik untuk Halaman Keuangan, Pesanan, dan stok dalam bentuk grafik menggunakan chartz.js atau recharts.js
+
+Perbaikibug pada admin panel ku di route http://127.0.0.1:8000/admin/products mengalami error sebagai berikut
+1. tombol aksi tambah, pilih kolom, refresh hover saat kursor mendekat tertutup
+2. ketika mengganti ke grid mode header table malah menghilang seharusnya dipertahankan sebagai filter
+3. jika mode tble atau list aku tidak dapat menggeser atau scroll secara horizontal
+lakukan perbaikannya bedasarkan error diatas
+
+Atur dan perbaiki agar bahan baku, kategori, user, dan pelanggan mempunyai gambar di dalam database nya. lalu perbaiki frontend (pada admin panel) dan backendnya bisa menampilka gambar dengan benar
+
+Perbaikan pada fitur import agar leih optimal cukup tampilkan modal page 
+    1. untuk download template 
+    2. untuk upload file 
+saat melakukan import maka membuka tab baru untuk menampilkn progress berup loading bar data berhasil data gagal sampai 100% data terbaca sata melakukan import. 
+... data berhasil di import | .... gagal di import
+
+BTW Terjadi bug dan masalh dimana admin panel tidak dapat melakukan ekspor dan hanya membuka tab baru. untuk ekspor cukup langsung download saja tidak perlu membuka notifikasi
+
+Halaman bahan baku antara header table dengan list table tidak sejajar hapus juga tab Bahan Baku | Riwayat Bahan | Dampak HPP karena sudah diwakilkan oleh operasional stock dan HPP
+
+Notifikasi pada admin panel agar lebih optimal dan tidak mengganggu user experience. Notifikasi yang muncul mempunyai tab switch Antrean | Marketplace:
+    1.  Antrean adalah proses yang dilakukan admin di dalam panelnya. Misal CRUD data, bayar, dll. Jika data berhasil tekan untuk menandakan telah berhasil dibaca dan akan menghilang. 
+        Jika data gagal di proses maka tetap ada sebagai riwayat dan user bisa menekan untuk menuju ke data yang gagal sebelumnya termasuk data baru yang gagal disimpan. 
+    2.  Marketplace adalah hasil yang dilakukan oleh buyer di marketplace. Misal orderan, pembayaran, dll. Jika data berhasil maka selesai dan menghilang.
+
+Lakukan perbaikan antara logika user dengan data pelanggan.
+    1. User hanya punya 1 pelanggan
+    2. User bisa mendaftar dan melengkapi biodata di profile (hanya buyer)
+    3. Data pelanggan harus mempunyai user dengan role Buyer. Aatur logika pada saat admin menambahkan data pelanggan agar otomatis membuatkan user dengan role buyer (redirect ke halaman tambah user saja).
+
+Perbaikan pada halaman Upsert Product admin :
+    1.  Variant hapus saja tommbol atau icon di samping SKU. Hapus juga Rumus SKU
+        Opsional: {BRAND}-{NAME:6}-{ATTR}-{SEQ:3}
+        Dipakai tombol Buat SKU di tiap variant.
+    2.  Atur agar aku bisa menambahkan attribut dengan cara melakukan ketik, atur agar search dropwown bisa menampilkan data yang sudah ada dan bisa menambahkan data baru jika tidak ada.
+    3.  Atur agar aku bisa menambahkan satuan dengan cara melakukan ketik, atur agar search dropwown bisa menampilkan data yang sudah ada dan bisa menambahkan data baru jika
+    4.  Atur perhitungan HPP nya adengn benar
+            saat ini ada bug Harga Jual (Saran) dan Margin % (Keliru / Tidak Konsisten)
+                Margin % yang dimasukkan bernilai 0.
+                Namun, pada kolom Harga jual (saran) tertulis 5.460, sedangkan di sebelah kanannya (Saran HPP + margin) tertulis Rp 13.200.
+
+                Kejanggalan:
+                Jika margin 0%, seharusnya Harga Jual (saran) sama dengan HPP yaitu Rp 13.200, bukan Rp 5.460 (angka Rp 5.460 justru lebih kecil dari modal/HPP, yang artinya kalau dijual segitu kamu akan rugi).
+                Angka Rp 5.460 kelihatannya merupakan sisa dari input atau rumus sebelumnya yang belum ter-update dengan benar.
+
+Perbaiki agar UI/UX nya lebih optimal dan user friendly. 
+    1.  Atur saat admin melakukan perubahan seperti hapus, buat, tambah, dll maka otomtis menutup tab atau halaman yang dituju atau modal page. 
+        Lalu otomatis membuka notifikasi (hover open) dengan loading antrean atau proses data yang sedang berlangsung dengan menggunakan sweetalert. 
+        Karena notifikasi bersifat real time maka atur agar menggunakan websocket (udah diterapkan). Jadi setelah melakukan Hapus contohnya membuka modal page maka nanti modal page menutup lalu notifikasi nya hover open
+    2.  Atur agar notifikasi bisa dibuka dan menampilkan data yang gagal di proses. Misal gagal hapus, gagal tambah, gagal edit, dll. 
+        Jika data berhasil maka notifikasi akan hilang otomatis, namun masih mempunyai alert seperti data berhasil disimpan menggunakan sweetalert. 
+        Jika data gagal maka notifikasi tetap ada dan user bisa menekan untuk menuju ke data yang gagal sebelumnya termasuk data baru yang gagal disimpan. 
+
+
+Lakukan perbaikan pada halaman Bahanbaku di admin panel agar form mempunyai design yang sejajar kanan dan kirinya.
+Pada form yang memerlukan relasi antar tale atau mengambil data seperti Ambil kategori, satuan, dll perbaiki agar menggunakan search dropdown secara langsung di form ny dan bisa langsung ketk seperti google search. Saat ini banyak ditempat2 tertentu ada yang seetlah menekan dropdown maka search barnya malah muncul dibawah. lakukan perbaikan agar lebih optimal dan efisien bagi user admin di semua form nya ya kecuali pada header kolom masing2 halaman fitur dan juga dropdown pilih kolom
+
+perbaikan di halaman stock
+    1.  ada bug dimana data tidak berhasil di contohnya ambil stok, minimum, dll hanya blank atau -
+    2.  perbaikan mode tampilan data hanya ada list dan grafik
+    3.  perbaikan aksi kolom :
+        a.  restock / stock opname maka diarahkan ke upsert data stok
+        b.  ubah biaya bahan baku dan product maka diarahkan ke edit data bahan baku atau product
+        c.  riwayat diarahkan ke halaman riwayat bahan baku atau product subtab stok. btw batas stok itu buat apa ya
+
+
+Atur agar melakukan import product dengan variant atau tidak atau dengan hpp atau tidk bisa dilkukan dalam 1x import. 
+
+Atur untuk contoh kasus pada Product cukup seperti ini
+    1.  Product umum 
+    2.  Product umum + stock
+    3.  Product umum + stock + hpp
+    4.  Product umum + stock + hpp + harga jual
+    5.  Product + variant
+    6.  Product + variant + stock
+    7.  Product + variant + stock + hpp
+    8.  Product + variant + stock + hpp + harga jual
+
+Category
+    1.  Perbaiki agar bisa melakukan import dan ekspor excel kategori
+    2.  Terapkan agar bisa import gambar saat melakukan pembuatan kategori
+    3.  Atur agar bisa menambahkan kategori anak dengan cara melakukan ketik,
+        atur agar search dropwown bisa menampilkan data yang sudah ada dan bisa menambahkan data baru jika tidak ada.
+    4.  Fitur plotting atur agar lebih smooth seperti memindahkan folder keluar conatiner, dll. Jadi tidak harus menekan icon untuk mengubah urutan beserta levelnya
+
+Bahan Baku
+    1.  Perbaiki agar bisa melakukan import dan ekspor excel bahan baku lengkap beserta stok dan harganya
+    2.  Terapkan agar bisa import gambar saat melakukan pembuatan bahan baku
+    3.  Jika harga mengalmi perubahan jangan lupa melaporkan nya di laporan HPP beserta riwayatnya. (terapkan di product juga jika importnya merubah harga)
+
+Atur agar tab stok pada halaman upsert product maupun bahan baku menampikan riwayat pergerakan stok. Jika ditekan maka redirect ke halaman stok detail yang sesuai
+
+Penjualan
+    1.  Tambahkan mode view kanban board untuk memudahkan pengubahan status order
+    2.  Perbaiki agar bisa melakukan import dan ekspor excel penjualan
+    3.  Penjualan harus mempunyai data pelanggan
+    4.  Perbaiki agar bisa menampilkan grafik penjualannya juga
+
+lakukan pengoptimalan fitur menu Keuangan pad dmin panel sebagia berikut
+    1.  Perbaiki agar bisa melakukan import dan ekspor excel transaksi keuangan
+    2.  Terapkan agar bisa import gambar sebagai bukti transparansi
+            1. Keuangan umum (pemasukan, pengeluaran, surat hutang, surat piutang)
+            2. transkasi bayar (hutang, piutang)
+    
+Stok
+    1.  Perbaiki agar bisa melakukan import dan ekspor excel stok
+    2.  Terapkan agar bisa import gambar saat melakukan stock dan restock
+    3.  Atur agar bisa mengubah biaya bahan baku ataupun product saat melakukan stock opname
+    4.  Atur agar stok dibungkus seperti dropdown bisa dengan product/bahan baku atau tidak perlu dibungkus sesuai user maunya yang mana 
+    5.  Saat berubah menjadi mode grafi kheader kolom jagan hilang sebagai filter
+    6.  Tambahkan kolom stok PO, Kiriman Terjadwal, Stock tersedia pada jenis product agar tidak terjadi kesalahan kekurangan stok
+    7.  Perbaiki saat beralih ke halaman stok aplikasi mlah ter refresh seharusnya hanya beralih ke halaman lain
+    8.  Sesuaikan fitur pilih kolom karena tidk berjaln dengan baik selalu terbuka namun tidak berfungsi
+    9.  Bug lainnya tidak dapat menuju ke detail stock malahdiarahkan ke product atau bahan baku. 
+
+Subtab Stok Product dan Bahanbaku juga mengalami bug tidak dapat menuju detail dan juga tidak dapat menuju ke detail order jika keluar karena penjualan
+
+
+Voucher
+    1.  Perbaiki agar bisa melakukan import dan ekspor excel voucher
+    2.  Terapkan agar bisa import gambar saat melakukan pembuatan voucher
+    3.  Terapkan persyaratan dan ketentuan voucher agar bisa diatur saat pembuatan voucher. Jika diskon product maka mengambil kode SKU product
+Game Match card pada buyer marketplace untuk mendapat voucher diskon atau hadiah lainnya. Letakkan di sidebar profile
+
+Promosi
+    1.  Perbaiki agar bisa melakukan import dan ekspor excel promosi
+    2.  Terapkan agar bisa import gambar saat melakukan pembuatan promosi
+    3.  Promosi bisa redirect ke halaman tertentu misal ke halaman product, halaman kategori, halaman voucher, halaman promosi, halaman marketing, halaman user, halaman pelanggan, halaman pesanan, halaman keuangan, halaman stok, dll. Atur agar url nya benar dan panduan cara mendapatkan urlnya
+
+Manajemen User dan Pelanggan (Karena saling berelasi) User role buyer harus mempunyai data pelangganm namun pelanggan tidak harus mempunyai data user
+    1.  Perbaiki agar bisa melakukan import dan ekspor excel user dan pelanggan
+    2.  Terapkan agar bisa import gambar saat melakukan pembuatan user dan pelanggan
+    3.  Jika role selain buyer maka tidak perlu menjadi atau mengisi data pelanggan.
+    4.  Relasi table pelanggan adalah user dengan role buyer. Jadi acuannya adalah email
+    5.  Contoh kasus import:
+            1.  User role admin
+            2.  User role buyer + buat pelanggan
+            3.  Pelanggan + buat user role buyer
+            4.  Pelanggan + ambil data user role buyer yang sudah ada
+            5.  Pelanggan
+
+Jadwal
+    1.  Perbaiki agar bisa melakukan import dan ekspor excel dan gambar kalender jadwal
+    2.  Terapkan agar bisa import gambar saat melakukan pembuatan jadwal
+    3.  Atur agar bisa mengatur jadwal untuk user tertentu misal untuk marketing, kurir, dll
+    4.  Perbaiki agar bisa mengatur jadwal diulang setiap periode waktu tertentu
+
+Chat Buyer saat memutuskan hubungi penjual di halaman detail maka bisa muncul chat belum terkirim "mau tanya product ini?" sama seperti pada shopee yang bisa tanya product langsung
+
+Hapus kunjungi ke marketplace ganti dengan lihat review lainny untuk product ini dan diarahkan ke sub tab review pada halaman product. 
+Pastikan review dan rate dari pelanggan di marketplace. btw kolom bintng gunakan kuning jngn hitam pada icon bintangnya aggar lebih mencolok. 
+Tambahkan fitur mode tampilan grafik untukmenampilkan product terlarisnya
